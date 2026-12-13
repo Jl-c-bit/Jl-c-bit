@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#121411">
 <title>Urbex explorer map</title>
-<meta name="claude:search" content="A phone-friendly satellite map of abandoned places for urban explorers, with pins coloured by whether a site is open to visit, restricted or off-limits. People pan and zoom real satellite imagery, drop their own pins, and ask an AI to scan the visible imagery for derelict buildings, suggest abandoned spots in an area and brief them on a site's history, access and hazards. Looks like a dark map app with a pull-up bottom sheet, similar to a lost-places finder or ghost-town atlas.">
+<meta name="claude:search" content="A phone-friendly satellite map of abandoned places for urban explorers, with pins coloured by whether a site is open to visit, restricted or off-limits. People pan and zoom real satellite imagery, set their own location to see the nearest spots, drop their own pins, and ask an AI to scan the visible imagery for derelict buildings, suggest abandoned spots in an area and brief them on a site's history, access and hazards. Looks like a dark map app with a pull-up bottom sheet, similar to a lost-places finder or ghost-town atlas.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Archivo+Narrow:wght@600;700&family=Archivo:wght@400;600&display=swap" rel="stylesheet">
 <style>
@@ -55,6 +55,11 @@ svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke
 #ctl #layer{font-size:11px;line-height:1.1}
 #ctl #scan{background:var(--lead);border-color:var(--lead);color:#1b1030}
 #ctl #add[aria-pressed=true]{background:var(--acc);color:#1a0904;border-color:var(--acc)}
+#me{position:absolute;left:0;top:0;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;background:#2f7bff;border:3px solid #fff;box-shadow:0 0 0 0 #2f7bff88,0 1px 5px #0008;pointer-events:none;display:none;animation:pulse 2s infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 #2f7bff88,0 1px 5px #0008}70%{box-shadow:0 0 0 18px #2f7bff00,0 1px 5px #0008}100%{box-shadow:0 0 0 0 #2f7bff00,0 1px 5px #0008}}
+#ctl #loc[aria-pressed=true]{color:#2f7bff}
+.locbox{background:var(--bg);border-radius:14px;padding:12px 14px;margin:0 0 12px}
+.locbox p{margin:0 0 8px;font-size:14px}
 #attr{position:fixed;right:8px;z-index:3;font-size:11px;color:#fff;text-shadow:0 0 3px #000;bottom:calc(var(--sheet,0px) + 6px);display:none}
 #toast{position:fixed;left:50%;top:calc(var(--top) + 66px);transform:translateX(-50%);z-index:9;background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-weight:600;font-size:14px;max-width:min(90vw,420px);text-align:center;display:none;box-shadow:0 4px 16px #0006}
 #busy{position:fixed;left:0;right:0;top:0;height:3px;z-index:10;background:linear-gradient(90deg,transparent,var(--lead),transparent);background-size:50% 100%;animation:b 1.1s linear infinite;display:none}
@@ -114,7 +119,7 @@ label{display:block;font-weight:600;font-size:14px;margin:12px 0 4px}
 <div id="map" aria-label="Map of abandoned places">
   <svg id="land" aria-hidden="true"><g id="lg"></g></svg>
   <img id="sat" alt="">
-  <div id="pins"></div>
+  <div id="pins"><div id="me" aria-hidden="true"></div></div>
 </div>
 <div id="busy"></div>
 
@@ -129,6 +134,7 @@ label{display:block;font-weight:600;font-size:14px;margin:12px 0 4px}
 <div id="ctl">
   <button id="layer" aria-label="Change map layer">Hybrid</button>
   <button id="scan" aria-label="AI scan this view for abandoned buildings" title="AI scan this view"><svg class="i" viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
+  <button id="loc" aria-pressed="false" aria-label="Locate me" title="Locate me"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="8"/></svg></button>
   <button id="add" aria-pressed="false" aria-label="Drop a pin" title="Drop a pin"><svg class="i" viewBox="0 0 24 24"><path d="M12 22s7-6.5 7-12a7 7 0 0 0-14 0c0 5.5 7 12 7 12z"/><path d="M12 7v6M9 10h6"/></svg></button>
   <button id="zin" aria-label="Zoom in"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
   <button id="zout" aria-label="Zoom out"><svg class="i" viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
@@ -144,6 +150,11 @@ label{display:block;font-weight:600;font-size:14px;margin:12px 0 4px}
     <button role="tab" aria-selected="false" data-p="p-spot">Details</button>
   </div>
   <div class="pane on" id="p-spots">
+    <div class="locbox" id="locbox" hidden>
+      <p id="locmsg"></p>
+      <form id="locform" class="row" style="margin:0"><input id="locq" placeholder="Town, address, or 51.50, -0.12" aria-label="Your location" enterkeyhint="go" autocomplete="off"><button class="pri" type="submit">Set</button></form>
+      <div class="row" style="margin:8px 0 0"><button id="locpick" type="button">Tap the map instead</button><button id="locclear" type="button">Clear</button></div>
+    </div>
     <div class="chips" id="chips"></div>
     <ul id="list"></ul>
     <p class="note">Coordinates are approximate and access rules change. Check before any visit.</p>
@@ -157,6 +168,7 @@ label{display:block;font-weight:600;font-size:14px;margin:12px 0 4px}
     <button class="pri" id="scan2" style="width:100%;background:var(--lead);border-color:var(--lead);color:#1b1030">Scan what's on screen</button>
     <label for="area">Area</label>
     <input id="area" placeholder="Leave blank to use the map view, or type e.g. Gary, Indiana">
+    <button type="button" id="nearme" style="margin-top:8px;width:100%">Use my location</button>
     <label for="vibe">Looking for</label>
     <select id="vibe">
       <option>Anything abandoned</option><option>Houses and farmsteads</option><option>Ghost towns</option>
@@ -210,7 +222,8 @@ const reduce=matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 let mine=[],leads=[],sel=null,filt=new Set(Object.keys(ST)),adding=false;
 let db=null,uid=null,sample=null,mcp=null,canSee=false;
-let mode="hybrid";
+let mode="hybrid",me=null,picking=false;
+try{me=JSON.parse(localStorage.getItem("urbex-me")||"null")}catch(e){}
 try{mine=JSON.parse(localStorage.getItem("urbex-mine")||"[]")}catch(e){}
 try{mode=localStorage.getItem("urbex-layer")||mode}catch(e){}
 const all=()=>[...CURATED,...mine,...leads];
@@ -275,6 +288,7 @@ function render(){
     el.style.display=on?"":"none";
     if(on){el.style.transform=`translate(${x}px,${y}px)`;el.classList.toggle("lab",lab)}
   }
+  const mk=$("me");if(me){const [bx,by]=proj([me.lon,me.lat]);mk.style.display="block";mk.style.transform=`translate(${T.x+k*bx}px,${T.y+k*by}px)`}else mk.style.display="none";
   if(satCur){const s=$("sat"),g=satCur.geo;
     s.style.transform=`translate(${T.x+k*g.x}px,${T.y+k*g.y}px)`;s.style.width=k*g.w+"px";s.style.height=k*g.h+"px";}
   const showSat=satCur&&mode!=="map";
@@ -346,9 +360,11 @@ document.querySelectorAll(".tabs button").forEach(b=>b.addEventListener("click",
 // ---------- list & filters ----------
 $("chips").innerHTML=Object.keys(ST).map(c=>`<button aria-pressed="true" data-s="${c}"><span style="color:${SC[c]}">●</span> ${ST[c]}</button>`).join("");
 $("chips").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;const s=b.dataset.s;filt.has(s)?filt.delete(s):filt.add(s);b.setAttribute("aria-pressed",filt.has(s));drawPins()});
+const km=(a,b)=>{const r=Math.PI/180,x=Math.sin((b.lat-a.lat)*r/2)**2+Math.cos(a.lat*r)*Math.cos(b.lat*r)*Math.sin((b.lon-a.lon)*r/2)**2;return 12742*Math.asin(Math.sqrt(x))};
+const dist=s=>{if(!me)return"";const d=km(me,s);return d<1?Math.round(d*1000)+" m":d<100?d.toFixed(1)+" km":Math.round(d).toLocaleString()+" km"};
 function renderList(v){
-  $("list").innerHTML=v.filter(s=>s.src!=="lead").sort((a,b)=>(a.src==="mine"?0:1)-(b.src==="mine"?0:1)||a.name.localeCompare(b.name)).map(s=>
-    `<li class="item" data-id="${esc(s.id)}" tabindex="0"><i style="background:${SC[s.status]||SC.unknown}"></i><div><b>${esc(s.name)}</b><small>${esc(s.country)} · ${esc(s.type)}</small></div><em>${s.src==="mine"?"Yours":esc(s.year||"")}</em></li>`).join("")||`<li class="note">No spots match.</li>`;
+  $("list").innerHTML=v.filter(s=>s.src!=="lead").sort(me?(a,b)=>km(me,a)-km(me,b):(a,b)=>(a.src==="mine"?0:1)-(b.src==="mine"?0:1)||a.name.localeCompare(b.name)).map(s=>
+    `<li class="item" data-id="${esc(s.id)}" tabindex="0"><i style="background:${SC[s.status]||SC.unknown}"></i><div><b>${esc(s.name)}</b><small>${esc(s.country)} · ${esc(s.type)}</small></div><em>${me?dist(s):s.src==="mine"?"Yours":esc(s.year||"")}</em></li>`).join("")||`<li class="note">No spots match.</li>`;
 }
 $("list").addEventListener("click",e=>{const li=e.target.closest("[data-id]");if(li)pick(li.dataset.id,true)});
 $("list").addEventListener("keydown",e=>{const li=e.target.closest("[data-id]");if(li&&e.key==="Enter")pick(li.dataset.id,true)});
@@ -432,9 +448,11 @@ function setAdding(on){adding=on;mapEl.classList.toggle("adding",on);$("add").se
 $("add").onclick=()=>setAdding(!adding);
 document.addEventListener("keydown",e=>{if(e.key==="Escape")setAdding(false)});
 mapEl.addEventListener("click",e=>{
-  if(!adding||e.target.closest(".pin"))return;
+  if(!(adding||picking)||e.target.closest(".pin"))return;
   const r=mapEl.getBoundingClientRect();const ll=proj.invert([(e.clientX-r.left-T.x)/T.k,(e.clientY-r.top-T.y)/T.k]);
-  if(!ll||Math.abs(ll[1])>85)return;setAdding(false);newPinForm(ll[1],ll[0]);
+  if(!ll||Math.abs(ll[1])>85)return;
+  if(picking){picking=false;mapEl.classList.remove("adding");setMe(ll[1],ll[0],"Picked on the map",false);return}
+  setAdding(false);newPinForm(ll[1],ll[0]);
 });
 function newPinForm(lat,lon){
   sel=null;drawPins();tab("p-spot",true);if(mobile())setSheet(2);
@@ -517,6 +535,7 @@ $("scan").onclick=scan;$("scan2").onclick=scan;
 
 // 2) knowledge scout with coordinate checking
 let scouting=false;
+$("nearme").onclick=()=>{if(!me){$("loc").click();return}$("area").value=`within about 40 km of ${me.label?me.label+" ":""}(${me.lat.toFixed(4)}, ${me.lon.toFixed(4)})`};
 $("scout").onclick=async()=>{
   if(!sample||scouting)return;
   let area=$("area").value.trim();
@@ -563,6 +582,41 @@ ${RULES} Say clearly what you know versus what you're inferring. Next steps shou
   }catch(e){if(!(e&&(e.name==="AbortError"||e.code==="cancelled")))out.textContent=aiErr(e)}
   finally{busy(false)}
 }
+
+// ---------- locate me ----------
+function setMe(lat,lon,label,fly=true){
+  me={lat:+lat,lon:+lon,label:String(label||"").slice(0,80),at:Date.now()};
+  try{localStorage.setItem("urbex-me",JSON.stringify(me))}catch(e){}
+  $("loc").setAttribute("aria-pressed","true");$("locbox").hidden=true;
+  drawPins();if(fly)flyTo(me.lon,me.lat,Math.max(Math.log2(T.k),13));
+  const n=all().filter(s=>s.src!=="lead").sort((a,b)=>km(me,a)-km(me,b))[0];
+  toast(n?`You're set${me.label?" ("+me.label+")":""}. Nearest spot: ${n.name}, ${dist(n)}`:"Location set",4500);
+}
+function showLocBox(msg){
+  tab("p-spots",true);$("locbox").hidden=false;$("locmsg").textContent=msg;
+  $("locclear").hidden=!me;setTimeout(()=>$("locq").focus(),250);
+}
+$("loc").onclick=()=>{
+  if(me&&$("locbox").hidden){flyTo(me.lon,me.lat,Math.max(Math.log2(T.k),13));showLocBox("Showing your saved spot. Moved? Set a new one:");return}
+  if(!("geolocation" in navigator)){showLocBox("This viewer can't share GPS. Set your spot instead:");return}
+  toast("Finding you…",6000);let done=false;
+  const fail=()=>{if(done)return;done=true;$("toast").style.display="none";showLocBox("Your phone's GPS is blocked inside Claude pages. Set your spot instead:")};
+  const t=setTimeout(fail,7000);
+  try{navigator.geolocation.getCurrentPosition(p=>{if(done)return;done=true;clearTimeout(t);setMe(p.coords.latitude,p.coords.longitude,"GPS")},()=>{clearTimeout(t);fail()},{enableHighAccuracy:true,timeout:6500,maximumAge:60000})}catch(e){clearTimeout(t);fail()}
+};
+$("locform").addEventListener("submit",async e=>{
+  e.preventDefault();const q=$("locq").value.trim();if(!q)return;
+  const m=q.match(/@?(-?\d{1,2}(?:\.\d+)?)\s*[, ]\s*(-?\d{1,3}(?:\.\d+)?)/);
+  if(m&&Math.abs(+m[1])<=85&&Math.abs(+m[2])<=180){$("locq").value="";$("locq").blur();setMe(+m[1],+m[2],"");return}
+  if(!mcp){$("locmsg").textContent="Searching by name needs the Mapbox connector. Paste coordinates or tap the map instead.";return}
+  $("locmsg").textContent="Looking that up…";const p=await geocode(q);
+  if(p&&p.length){$("locq").value="";$("locq").blur();setMe(p[0].lat,p[0].lon,p[0].name||q)}
+  else $("locmsg").textContent="Couldn't find that. Try a town name, or paste coordinates.";
+});
+$("locpick").onclick=()=>{picking=true;setAdding(false);mapEl.classList.add("adding");$("locbox").hidden=true;if(mobile())setSheet(0);toast("Tap where you are on the map",4000)};
+$("locclear").onclick=()=>{me=null;try{localStorage.removeItem("urbex-me")}catch(e){};$("loc").setAttribute("aria-pressed","false");$("locbox").hidden=true;drawPins();toast("Location cleared")};
+if(me)$("loc").setAttribute("aria-pressed","true");
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&picking){picking=false;mapEl.classList.remove("adding")}});
 
 // ---------- boot ----------
 addEventListener("resize",()=>{W=innerWidth;H=innerHeight;setSheet(snapI);render();queueSat()});
