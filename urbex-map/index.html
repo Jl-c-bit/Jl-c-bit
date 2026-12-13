@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Urbex explorer map</title>
+<meta name="claude:search" content="An interactive world map of abandoned places for urban explorers, with pins coloured by whether a site is open to visit, restricted or off-limits. People filter and search the pins, drop their own pins with notes, and ask an AI scout to suggest new abandoned spots in a region and to brief them on a site's history, access and hazards. Looks like a dark concrete field map with hazard-orange markers, similar to a ghost-town atlas or lost-places finder.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo+Narrow:wght@500;700&family=Archivo:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#e9e7df,#161815);--panel:light-dark(#f6f5f0,#1f221e);--ink:light-dark(#1b1d1a,#e8e6dd);--mute:light-dark(#5d6058,#a3a69b);
+--sea:light-dark(#c3cbc7,#121513);--land:light-dark(#d9d6ca,#2d302a);--border:light-dark(#b3b0a3,#454940);
+--line:light-dark(#c9c6b9,#3a3d35);--acc:#ff5b2e;--open:light-dark(#2f8a4c,#5cc27a);--res:light-dark(#b88a00,#e7b63b);--closed:light-dark(#c8321e,#ff6b52);--lead:light-dark(#6a3fc4,#b49bff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Archivo Narrow",Archivo,sans-serif;line-height:1.05;margin:0}
+button,input,textarea,select{font:inherit;color:inherit}
+button{cursor:pointer;min-height:44px;border-radius:8px;border:1px solid var(--border);background:var(--panel);padding:0 14px}
+button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.btn{display:inline-flex;align-items:center;min-height:44px;border-radius:8px;border:1px solid var(--border);background:var(--panel);padding:0 14px;color:var(--ink);text-decoration:none}
+.pri{background:var(--acc);border-color:var(--acc);color:#1a0b05;font-weight:600}
+input,textarea,select{font-size:16px;width:100%;padding:10px 12px;border-radius:8px;border:1px solid var(--border);background:var(--bg)}
+header{display:flex;flex-wrap:wrap;gap:10px 20px;align-items:center;justify-content:space-between;padding:14px clamp(16px,3vw,28px);border-bottom:1px solid var(--line)}
+header h1{font-size:clamp(28px,4vw,44px)}
+header h1 b{color:var(--acc)}
+header p{margin:0;color:var(--mute);font-size:14px}
+main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,400px);height:calc(100vh - 82px);min-height:560px}
+#mapwrap{position:relative;background:var(--sea);overflow:hidden}
+#map{width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+#map.adding{cursor:crosshair}
+.land{fill:var(--land);stroke:var(--border);stroke-width:.6px;vector-effect:non-scaling-stroke}
+.grat{fill:none;stroke:var(--line);stroke-width:.5px;vector-effect:non-scaling-stroke;opacity:.6}
+.pin{cursor:pointer;stroke:var(--bg);vector-effect:non-scaling-stroke;stroke-width:2px}
+.pin.sel{stroke:var(--ink);stroke-width:3px}
+.pin.lead{fill:transparent!important;stroke:var(--lead);stroke-width:2.5px;stroke-dasharray:3 2}
+.pin.mine{stroke:var(--acc);stroke-width:2.5px}
+.lbl{font:600 12px Archivo,sans-serif;fill:var(--ink);paint-order:stroke;stroke:var(--sea);stroke-width:3px;pointer-events:none}
+.mapctl{position:absolute;right:12px;top:12px;display:flex;flex-direction:column;gap:6px}
+.mapctl button{width:44px;padding:0;font-size:20px}
+#hint{position:absolute;left:12px;top:12px;background:var(--acc);color:#1a0b05;font-weight:600;padding:8px 12px;border-radius:8px;display:none}
+.legend{position:absolute;left:12px;bottom:12px;display:flex;flex-wrap:wrap;gap:6px 14px;background:color-mix(in srgb,var(--panel) 88%,transparent);padding:8px 12px;border-radius:8px;font-size:13px}
+.legend i{display:inline-block;width:11px;height:11px;border-radius:50%;margin-inline-end:6px;vertical-align:-1px}
+aside{background:var(--panel);border-left:1px solid var(--line);display:flex;flex-direction:column;overflow:hidden}
+.tabs{display:flex;border-bottom:1px solid var(--line)}
+.tabs button{flex:1;border:0;border-radius:0;background:none;font-weight:600;color:var(--mute);border-bottom:3px solid transparent}
+.tabs button[aria-selected=true]{color:var(--ink);border-color:var(--acc)}
+.pane{padding:16px;overflow:auto;flex:1;display:none}
+.pane.on{display:block}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.chips button{min-height:36px;font-size:14px;border-radius:99px;padding:0 12px}
+.chips button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+ul{list-style:none;margin:0;padding:0}
+.item{display:grid;grid-template-columns:12px minmax(0,1fr);gap:4px 10px;padding:10px 6px;border-bottom:1px solid var(--line);cursor:pointer;border-radius:6px}
+.item:hover,.item.sel{background:color-mix(in srgb,var(--acc) 12%,transparent)}
+.item i{width:12px;height:12px;border-radius:50%;margin-top:6px}
+.item b{display:block;font-weight:600}
+.item small{color:var(--mute);font-size:13px}
+.card h2{font-size:30px;margin:4px 0 6px}
+.meta{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.tag{font-size:13px;padding:2px 10px;border-radius:99px;border:1px solid var(--border)}
+.tag.s{color:#fff;border:0}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.note{color:var(--mute);font-size:13px}
+.brief{white-space:pre-wrap;background:var(--bg);border-radius:8px;padding:12px;margin-top:10px;font-size:15px}
+.brief:empty{display:none}
+label{display:block;font-weight:600;font-size:14px;margin:12px 0 4px}
+.lead{border:1px dashed var(--lead);border-radius:8px;padding:12px;margin:10px 0}
+.lead b{font-size:17px}
+.warn{border-left:4px solid var(--acc);padding:8px 12px;background:var(--bg);font-size:14px;border-radius:0 8px 8px 0;margin:12px 0}
+#count{color:var(--mute);font-size:13px}
+@media(max-width:860px){main{grid-template-columns:minmax(0,1fr);height:auto}#mapwrap{height:58vh;min-height:340px}aside{border-left:0;border-top:1px solid var(--line)}.pane{max-height:none}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <div><h1>Lost <b>places</b> atlas</h1><p>Abandoned spots worth knowing — and an AI scout to find more.</p></div>
+  <p id="count">Loading map…</p>
+</header>
+<main>
+  <div id="mapwrap">
+    <svg id="map" role="img" aria-label="World map of abandoned places"></svg>
+    <div id="hint">Click the map to drop your pin · Esc to cancel</div>
+    <div class="mapctl">
+      <button id="zin" aria-label="Zoom in">+</button>
+      <button id="zout" aria-label="Zoom out">−</button>
+      <button id="zreset" aria-label="Reset view">⟲</button>
+    </div>
+    <div class="legend">
+      <span><i style="background:var(--open)"></i>Open to visit</span>
+      <span><i style="background:var(--res)"></i>Restricted</span>
+      <span><i style="background:var(--closed)"></i>Off-limits</span>
+      <span><i style="border:2px dashed var(--lead)"></i>AI lead</span>
+    </div>
+  </div>
+  <aside>
+    <div class="tabs" role="tablist">
+      <button role="tab" id="t-spots" aria-selected="true" data-p="p-spots">Spots</button>
+      <button role="tab" id="t-spot" aria-selected="false" data-p="p-spot">Details</button>
+      <button role="tab" id="t-scout" aria-selected="false" data-p="p-scout">AI scout</button>
+    </div>
+    <section class="pane on" id="p-spots">
+      <input id="q" type="search" placeholder="Search name, country, type…" aria-label="Search spots">
+      <div class="chips" id="chips"></div>
+      <div class="row" style="margin-top:0"><button class="pri" id="addbtn">+ Drop a pin</button></div>
+      <ul id="list"></ul>
+      <p class="note">Coordinates are approximate and access changes. Check the current rules before any visit.</p>
+    </section>
+    <section class="pane" id="p-spot"><div id="card"><p class="note">Pick a pin on the map or in the list.</p></div></section>
+    <section class="pane" id="p-scout">
+      <h2 style="font-size:26px">Find new spots</h2>
+      <p class="note">Describe an area and what you're into. The scout suggests documented abandoned places and drops them on the map as dashed leads.</p>
+      <label for="area">Where</label>
+      <input id="area" placeholder="e.g. Rust Belt Ohio, Northern Italy, around Detroit">
+      <label for="vibe">What kind</label>
+      <select id="vibe">
+        <option>Anything abandoned</option><option>Ghost towns</option><option>Industrial (factories, mills, power plants)</option>
+        <option>Hospitals &amp; asylums</option><option>Theme parks &amp; resorts</option><option>Military &amp; Cold War</option>
+        <option>Churches &amp; castles</option><option>Legal to visit only</option>
+      </select>
+      <div class="row"><button class="pri" id="scout">Scout this area</button><button id="clearleads">Clear leads</button></div>
+      <div class="warn">AI leads are starting points, not permission. Coordinates can be off, and sites get demolished, sold or fenced. Never enter private property without consent.</div>
+      <p id="scoutmsg" class="note"></p>
+      <div id="leads"></div>
+    </section>
+  </aside>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
+<script>
+{
+const CURATED=[
+["Pripyat","Ukraine",51.405,30.057,"Ghost town","closed",1986,"Soviet model city emptied after the Chernobyl disaster. Exclusion-zone tours ran until 2022 and are suspended during the war."],
+["Hashima Island (Gunkanjima)","Japan",32.627,129.738,"Industrial","open",1974,"Undersea coal-mining island packed with concrete apartment blocks. Licensed boat tours land on a fenced walkway."],
+["Kolmanskop","Namibia",-26.704,15.231,"Ghost town","open",1956,"Diamond-rush town being swallowed by dunes; sand fills the houses to the windowsills. Permits sold on site."],
+["Bodie","USA",38.212,-119.012,"Ghost town","open",1942,"Gold-mining town kept in 'arrested decay' as a California state historic park."],
+["Rhyolite","USA",36.900,-116.829,"Ghost town","open",1916,"Gold-rush shell near Death Valley: bank ruins, a bottle house and the Goldwell open-air sculptures. Free on public land."],
+["Centralia","USA",40.804,-76.341,"Ghost town","restricted",1984,"Pennsylvania town abandoned over an underground coal fire still burning beneath it. Ground can collapse and vent gas."],
+["Craco","Italy",40.379,16.440,"Ghost town","open",1963,"Hilltop medieval village evacuated after landslides. Entry by guided tour with a helmet."],
+["Kayaköy","Türkiye",36.575,29.090,"Ghost town","open",1923,"Hillside of hundreds of roofless stone houses left after the 1923 population exchange. Now an open-air museum."],
+["Oradour-sur-Glane","France",45.929,1.034,"Ghost town","open",1944,"Village destroyed in a 1944 massacre and left as a memorial. A place of mourning: quiet, no climbing."],
+["Doel","Belgium",51.311,4.262,"Ghost town","restricted",2000,"Near-empty village beside the Antwerp port and a nuclear plant, covered in street art. A few residents remain."],
+["Pyramiden","Norway (Svalbard)",78.655,16.326,"Ghost town","open",1998,"Soviet mining settlement frozen in time under a Lenin bust. Reached by boat or snowmobile tour; polar bear risk."],
+["Varosha","Cyprus",35.106,33.958,"Resort","restricted",1974,"Famagusta's fenced-off hotel strip. Some streets reopened to walkers and cyclists in 2020; buildings stay off-limits."],
+["Plymouth","Montserrat",16.706,-62.215,"Ghost town","closed",1997,"Former capital buried in volcanic ash from the Soufrière Hills volcano. Inside the exclusion zone."],
+["Spreepark","Germany",52.487,13.493,"Theme park","open",2002,"Berlin's former GDR amusement park with its Ferris wheel. Being rebuilt as a park; guided tours run."],
+["Beelitz-Heilstätten","Germany",52.257,12.926,"Hospital","open",1995,"Vast sanatorium complex; a treetop walkway looks into the ruined wards. Other buildings by tour only."],
+["Teufelsberg","Germany",52.497,13.241,"Military","open",1991,"Cold War listening station on a rubble mountain, now a graffiti gallery with paid entry."],
+["Buzludzha Monument","Bulgaria",42.736,25.394,"Monument","restricted",1989,"Flying-saucer communist party hall on a mountaintop. Exterior free; the interior is sealed while restoration is planned."],
+["Bannerman Castle","USA",41.455,-73.989,"Castle","open",1969,"Crumbling arsenal castle on Pollepel Island in the Hudson River. Boat and kayak tours land on the island."],
+["Waverly Hills Sanatorium","USA",38.130,-85.842,"Hospital","open",1961,"Gothic tuberculosis hospital in Louisville, run as a paid history and ghost tour venue."],
+["City Methodist Church","USA",41.603,-87.338,"Church","closed",1975,"Gary, Indiana's roofless Gothic cathedral. Structurally unsafe and fenced pending a ruins-garden project."],
+["Kennecott Mines","USA",61.486,-142.886,"Industrial","open",1938,"Red copper mill buildings in Wrangell-St. Elias National Park. Rangers lead mill tours in summer."],
+["Bombay Beach","USA",33.351,-115.729,"Resort","open",1980,"Half-drowned Salton Sea resort town, now home to art installations among the ruins."],
+["Ross Island Ruins","India",11.675,92.763,"Colonial","open",1941,"British colonial headquarters in the Andamans being swallowed by banyan roots. Ferry visits."]
+].map((r,i)=>({id:"c"+i,name:r[0],country:r[1],lat:r[2],lon:r[3],type:r[4],status:r[5],year:r[6],note:r[7],src:"curated"}));
+
+const ST={open:"Open to visit",restricted:"Restricted",closed:"Off-limits",unknown:"Unverified"};
+const SC={open:"var(--open)",restricted:"var(--res)",closed:"var(--closed)",unknown:"var(--mute)"};
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const $=id=>document.getElementById(id);
+
+let mine=[],leads=[],sel=null,filt=new Set(["open","restricted","closed","unknown"]),adding=false;
+let db=null,uid=null,sample=null;
+try{mine=JSON.parse(localStorage.getItem("urbex-mine")||"[]")}catch(e){}
+const all=()=>[...CURATED,...mine,...leads];
+
+const svg=d3.select("#map"),g=svg.append("g"),gl=g.append("g"),gp=g.append("g");
+const proj=d3.geoNaturalEarth1();const path=d3.geoPath(proj);
+let W=800,H=500,land=null,k=1;
+const zoom=d3.zoom().scaleExtent([1,400]).on("zoom",e=>{k=e.transform.k;g.attr("transform",e.transform);sizePins()});
+svg.call(zoom).on("dblclick.zoom",null);
+
+function fit(){
+  const r=$("map").getBoundingClientRect();W=r.width;H=r.height;
+  proj.fitExtent([[8,8],[W-8,H-8]],{type:"Sphere"});
+  gl.selectAll("path").attr("d",path);drawPins();
+}
+new ResizeObserver(fit).observe($("map"));
+
+fetch("world.json").then(r=>r.json()).then(t=>{
+  land=topojson.feature(t,t.objects.countries);
+  gl.append("path").attr("class","grat").datum(d3.geoGraticule10());
+  gl.selectAll(".land").data(land.features).join("path").attr("class","land");
+  fit();
+}).catch(()=>{$("count").textContent="Map outline failed to load — pins still work."});
+
+function visible(){
+  const q=$("q").value.trim().toLowerCase();
+  return all().filter(s=>(filt.has(s.status)||s.src==="lead")&&(!q||[s.name,s.country,s.type,s.note].join(" ").toLowerCase().includes(q)));
+}
+function sizePins(){
+  gp.selectAll("circle").attr("r",d=>(d.id===sel?8:6)/k);
+  gp.selectAll("text").style("font-size",12/k+"px").style("stroke-width",3/k+"px").attr("dx",10/k).attr("dy",4/k).style("display",k>3?null:"none");
+}
+function drawPins(){
+  const v=visible().map(d=>({...d,xy:proj([d.lon,d.lat])}));
+  gp.selectAll("circle").data(v,d=>d.id).join("circle")
+    .attr("class",d=>"pin "+(d.src==="lead"?"lead ":"")+(d.src==="mine"?"mine ":"")+(d.id===sel?"sel":""))
+    .attr("cx",d=>d.xy[0]).attr("cy",d=>d.xy[1]).attr("fill",d=>SC[d.status]||SC.unknown)
+    .on("click",(e,d)=>{e.stopPropagation();pick(d.id)})
+    .selectAll("title").data(d=>[d]).join("title").text(d=>d.name);
+  gp.selectAll("text").data(v,d=>d.id).join("text").attr("class","lbl").attr("x",d=>d.xy[0]).attr("y",d=>d.xy[1]).text(d=>d.name);
+  gp.selectAll("circle").filter(d=>d.id===sel).raise();
+  sizePins();renderList(v);
+}
+function renderList(v){
+  const n=CURATED.length+mine.length;
+  $("count").textContent=`${n} spots pinned${mine.length?` · ${mine.length} yours`:""}${leads.length?` · ${leads.length} AI leads`:""}`;
+  $("list").innerHTML=v.filter(s=>s.src!=="lead").sort((a,b)=>a.name.localeCompare(b.name)).map(s=>
+    `<li class="item ${s.id===sel?"sel":""}" data-id="${esc(s.id)}" tabindex="0"><i style="background:${SC[s.status]||SC.unknown}"></i><div><b>${esc(s.name)}</b><small>${esc(s.country)} · ${esc(s.type)}${s.src==="mine"?" · your pin":""}</small></div></li>`).join("")||`<li class="note">No spots match.</li>`;
+}
+$("list").addEventListener("click",e=>{const li=e.target.closest("[data-id]");if(li)pick(li.dataset.id,true)});
+$("list").addEventListener("keydown",e=>{const li=e.target.closest("[data-id]");if(li&&e.key==="Enter")pick(li.dataset.id,true)});
+
+function flyTo(s,z=8){
+  const [x,y]=proj([s.lon,s.lat]);
+  svg.transition().duration(matchMedia("(prefers-reduced-motion: reduce)").matches?0:900)
+    .call(zoom.transform,d3.zoomIdentity.translate(W/2-x*z,H/2-y*z).scale(z));
+}
+function tab(id){document.querySelectorAll(".tabs button").forEach(b=>{const on=b.dataset.p===id;b.setAttribute("aria-selected",on);$(b.dataset.p).classList.toggle("on",on)})}
+document.querySelectorAll(".tabs button").forEach(b=>b.addEventListener("click",()=>tab(b.dataset.p)));
+
+function pick(id,fly){
+  sel=id;const s=all().find(x=>x.id===id);if(!s)return;
+  drawPins();if(fly)flyTo(s);renderCard(s);tab("p-spot");
+}
+function renderCard(s){
+  const gm=`https://www.google.com/maps/search/?api=1&query=${s.lat},${s.lon}`;
+  $("card").innerHTML=`<div class="card">
+   <p class="note">${esc(s.src==="mine"?"Your pin":s.src==="lead"?"AI lead — unverified":"Curated spot")}</p>
+   <h2>${esc(s.name)}</h2>
+   <div class="meta"><span class="tag s" style="background:${SC[s.status]||SC.unknown}">${esc(ST[s.status]||"Unverified")}</span><span class="tag">${esc(s.type)}</span><span class="tag">${esc(s.country)}</span>${s.year?`<span class="tag">Abandoned ${esc(s.year)}</span>`:""}</div>
+   <p>${esc(s.note)}</p>
+   <p class="note">${s.lat.toFixed(3)}, ${s.lon.toFixed(3)} (approximate)</p>
+   <div class="row"><button id="fly">Zoom here</button><a class="btn" href="${gm}" target="_blank" rel="noopener">Open in Maps ↗</a>
+   ${s.src==="lead"?`<button class="pri" id="keep">Save to my map</button>`:""}
+   ${s.src==="mine"?`<button id="del">Delete pin</button>`:""}</div>
+   ${sample?`<button class="pri" id="ask">Brief me: history, access, hazards</button>`:`<p class="note">AI briefings appear here once the scout is connected.</p>`}
+   <div class="brief" id="brief" aria-live="polite"></div></div>`;
+  $("fly").onclick=()=>flyTo(s);
+  if($("keep"))$("keep").onclick=()=>saveLead(s);
+  if($("del"))$("del").onclick=()=>delMine(s);
+  if($("ask"))$("ask").onclick=()=>brief(s);
+}
+
+const chips=Object.keys(ST);
+$("chips").innerHTML=chips.map(c=>`<button aria-pressed="true" data-s="${c}"><span style="color:${SC[c]}">●</span> ${ST[c]}</button>`).join("");
+$("chips").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;const s=b.dataset.s;filt.has(s)?filt.delete(s):filt.add(s);b.setAttribute("aria-pressed",filt.has(s));drawPins()});
+$("q").addEventListener("input",drawPins);
+
+$("zin").onclick=()=>svg.transition().call(zoom.scaleBy,2);
+$("zout").onclick=()=>svg.transition().call(zoom.scaleBy,.5);
+$("zreset").onclick=()=>svg.transition().call(zoom.transform,d3.zoomIdentity);
+
+// --- your own pins ---
+function setAdding(on){adding=on;$("map").classList.toggle("adding",on);$("hint").style.display=on?"block":"none";$("addbtn").textContent=on?"Cancel":"+ Drop a pin"}
+$("addbtn").onclick=()=>setAdding(!adding);
+document.addEventListener("keydown",e=>{if(e.key==="Escape")setAdding(false)});
+svg.on("click",e=>{
+  if(!adding)return;
+  const [px,py]=d3.zoomTransform($("map")).invert(d3.pointer(e,$("map")));
+  const ll=proj.invert([px,py]);if(!ll)return;setAdding(false);
+  newPinForm(ll[1],ll[0]);
+});
+function newPinForm(lat,lon){
+  tab("p-spot");
+  $("card").innerHTML=`<form id="pf"><h2 style="font-size:28px">New pin</h2><p class="note">${lat.toFixed(4)}, ${lon.toFixed(4)}</p>
+   <label for="pn">Name</label><input id="pn" required maxlength="80">
+   <label for="pc">Country / area</label><input id="pc" maxlength="60">
+   <label for="pt">Type</label><input id="pt" maxlength="40" placeholder="Factory, hospital, school…">
+   <label for="ps">Access</label><select id="ps">${chips.map(c=>`<option value="${c}">${ST[c]}</option>`).join("")}</select>
+   <label for="pnote">Notes</label><textarea id="pnote" rows="4" maxlength="1000" placeholder="Entry rules, hazards, best light, who owns it…"></textarea>
+   <div class="row"><button class="pri" type="submit">Save pin</button><button type="button" id="pcancel">Cancel</button></div></form>`;
+  $("pn").focus();
+  $("pcancel").onclick=()=>{$("card").innerHTML=`<p class="note">Pick a pin on the map or in the list.</p>`};
+  $("pf").addEventListener("submit",e=>{e.preventDefault();
+    addMine({name:$("pn").value.trim(),country:$("pc").value.trim()||"—",type:$("pt").value.trim()||"Unknown",status:$("ps").value,note:$("pnote").value.trim(),lat,lon});
+  });
+}
+function persistLocal(){try{localStorage.setItem("urbex-mine",JSON.stringify(mine))}catch(e){}}
+async function addMine(p){
+  const s={...p,id:"m"+Date.now().toString(36),src:"mine",year:p.year||""};
+  mine.push(s);persistLocal();pick(s.id);
+  if(db&&uid){try{await db.doc(`data/users/${uid}/${s.id}`).set(s)}catch(e){}}
+}
+async function delMine(s){
+  mine=mine.filter(x=>x.id!==s.id);persistLocal();sel=null;drawPins();
+  $("card").innerHTML=`<p class="note">Pin deleted.</p>`;
+  if(db&&uid){try{await db.doc(`data/users/${uid}/${s.id}`).delete()}catch(e){}}
+}
+function saveLead(s){leads=leads.filter(x=>x.id!==s.id);renderLeads();addMine({...s,status:s.status||"unknown"})}
+
+// --- AI scout ---
+function renderLeads(){
+  $("leads").innerHTML=leads.map(l=>`<div class="lead"><b>${esc(l.name)}</b><div class="meta"><span class="tag s" style="background:${SC[l.status]||SC.unknown}">${esc(ST[l.status]||"Unverified")}</span><span class="tag">${esc(l.type)}</span><span class="tag">${esc(l.country)}</span></div><p style="margin:6px 0">${esc(l.note)}</p><div class="row" style="margin:6px 0 0"><button data-go="${esc(l.id)}">Show on map</button><button class="pri" data-keep="${esc(l.id)}">Save</button></div></div>`).join("");
+}
+$("leads").addEventListener("click",e=>{
+  const go=e.target.closest("[data-go]"),kp=e.target.closest("[data-keep]");
+  if(go)pick(go.dataset.go,true);
+  if(kp){const l=leads.find(x=>x.id===kp.dataset.keep);if(l)saveLead(l)}
+});
+$("clearleads").onclick=()=>{leads=[];renderLeads();drawPins();$("scoutmsg").textContent=""};
+
+const RULES=`Only suggest real, publicly documented abandoned places (well covered by news, Wikipedia, heritage registers or guidebooks). Never suggest private homes that may be occupied, active facilities, or anything secret. Prefer sites with legal access. For each, judge access honestly: "open" = legal to visit (park, tour, public land), "restricted" = view from outside or by permission, "closed" = off-limits or dangerous, "unknown" if unsure. Coordinates must be your best estimate in decimal degrees.`;
+let busy=false;
+$("scout").onclick=async()=>{
+  if(!sample||busy)return;const area=$("area").value.trim();
+  if(!area){$("area").focus();$("scoutmsg").textContent="Type an area first.";return}
+  busy=true;$("scout").disabled=true;$("scoutmsg").textContent="Scouting… this takes a few seconds.";
+  const known=all().map(s=>s.name).join("; ");
+  const prompt=`You are an urban-exploration research assistant. ${RULES}
+Area: ${area}
+Interest: ${$("vibe").value}
+Already on the map (do not repeat): ${known}
+Return ONLY JSON: {"spots":[{"name":"","country":"","lat":0,"lon":0,"type":"","status":"open|restricted|closed|unknown","year":"year abandoned or empty","note":"2 sentences: what it is, and current access or hazards"}]} with 4 to 7 spots inside or near the area.`;
+  try{
+    let out;
+    try{out=await sample.json(prompt,{modelTier:"default"})}
+    catch(err){if(err&&err.text){out=JSON.parse(err.text.slice(err.text.indexOf("{"),err.text.lastIndexOf("}")+1))}else throw err}
+    const got=(out&&out.spots||[]).filter(s=>isFinite(+s.lat)&&isFinite(+s.lon)&&Math.abs(s.lat)<=90&&Math.abs(s.lon)<=180).map((s,i)=>({
+      id:"l"+Date.now().toString(36)+i,name:String(s.name||"Unnamed").slice(0,90),country:String(s.country||"").slice(0,60),
+      lat:+s.lat,lon:+s.lon,type:String(s.type||"Unknown").slice(0,40),status:ST[s.status]?s.status:"unknown",year:String(s.year||"").slice(0,12),
+      note:String(s.note||"").slice(0,500),src:"lead"}));
+    leads=[...leads,...got];renderLeads();drawPins();
+    $("scoutmsg").textContent=got.length?`${got.length} leads added. Verify each before going.`:"No leads came back — try a wider area.";
+    if(got.length){const lo=d3.extent(got,d=>d.lon),la=d3.extent(got,d=>d.lat);
+      const a=proj([lo[0],la[1]]),b=proj([lo[1],la[0]]);const z=Math.max(1,Math.min(40,.7/Math.max((b[0]-a[0])/W,(b[1]-a[1])/H,.01)));
+      const cx=(a[0]+b[0])/2,cy=(a[1]+b[1])/2;svg.transition().duration(900).call(zoom.transform,d3.zoomIdentity.translate(W/2-cx*z,H/2-cy*z).scale(z));}
+  }catch(err){
+    $("scoutmsg").textContent=err&&err.code==="rate_limited"?"The scout needs a breather — try again in a minute.":err&&err.code==="not_granted"?"AI access was declined.":"The scout couldn't answer that one. Try rephrasing the area.";
+  }finally{busy=false;$("scout").disabled=false}
+};
+let ctl=null;
+async function brief(s){
+  if(!sample)return;if(ctl)ctl.abort();ctl=new AbortController();
+  const out=$("brief");out.textContent="Thinking…";
+  try{
+    await sample(`You are an urban-exploration safety and history guide. Give a concise briefing (under 180 words, plain text, short headed lines "History:", "Access now:", "Hazards:", "Tips:") on: ${s.name}, ${s.country} (${s.lat.toFixed(3)}, ${s.lon.toFixed(3)}), type ${s.type}. Known notes: ${s.note}. Be honest about legality and say what is uncertain. Never encourage trespass; suggest legal ways in (tours, permits, owner contact) where they exist.`,
+      {signal:ctl.signal,onText:({text})=>{out.textContent=text}});
+  }catch(err){if(err&&err.name!=="AbortError")out.textContent=err&&err.code==="rate_limited"?"Too many requests — try again shortly.":"Couldn't get a briefing right now."}
+}
+
+drawPins();
+
+// capabilities light up later
+const use=n=>window.claude&&claude.use?claude.use(n):Promise.resolve(null);
+use("sample").then(s=>{sample=s;if(!s){$("scoutmsg").textContent="The AI scout isn't available in this view.";$("scout").disabled=true}else if(sel&&document.querySelector("#card .card")){const c=all().find(x=>x.id===sel);if(c)renderCard(c)}}).catch(()=>{});
+Promise.all([use("db"),use("user")]).then(async([d,u])=>{
+  if(!d||!u)return;db=d;uid=await u.id();if(!uid)return;
+  const snap=await db.collection("data/users/"+uid).get();
+  const remote=snap.docs.map(x=>x.data());
+  const ids=new Set(remote.map(r=>r.id));
+  const localOnly=mine.filter(m=>!ids.has(m.id));
+  mine=[...remote.map(r=>({...r})),...localOnly];persistLocal();drawPins();
+  for(const m of localOnly){try{await db.doc(`data/users/${uid}/${m.id}`).set(m)}catch(e){}}
+}).catch(()=>{});
+}
+</script>
+</body>
+</html>
