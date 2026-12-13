@@ -2,131 +2,174 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#121411">
 <title>Urbex explorer map</title>
-<meta name="claude:search" content="An interactive world map of abandoned places for urban explorers, with pins coloured by whether a site is open to visit, restricted or off-limits. People filter and search the pins, drop their own pins with notes, and ask an AI scout to suggest new abandoned spots in a region and to brief them on a site's history, access and hazards. Looks like a dark concrete field map with hazard-orange markers, similar to a ghost-town atlas or lost-places finder.">
+<meta name="claude:search" content="A phone-friendly satellite map of abandoned places for urban explorers, with pins coloured by whether a site is open to visit, restricted or off-limits. People pan and zoom real satellite imagery, drop their own pins, and ask an AI to scan the visible imagery for derelict buildings, suggest abandoned spots in an area and brief them on a site's history, access and hazards. Looks like a dark map app with a pull-up bottom sheet, similar to a lost-places finder or ghost-town atlas.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Archivo+Narrow:wght@500;700&family=Archivo:wght@400;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Archivo+Narrow:wght@600;700&family=Archivo:wght@400;600&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light dark;
---bg:light-dark(#e9e7df,#161815);--panel:light-dark(#f6f5f0,#1f221e);--ink:light-dark(#1b1d1a,#e8e6dd);--mute:light-dark(#5d6058,#a3a69b);
---sea:light-dark(#c3cbc7,#121513);--land:light-dark(#d9d6ca,#2d302a);--border:light-dark(#b3b0a3,#454940);
---line:light-dark(#c9c6b9,#3a3d35);--acc:#ff5b2e;--open:light-dark(#2f8a4c,#5cc27a);--res:light-dark(#b88a00,#e7b63b);--closed:light-dark(#c8321e,#ff6b52);--lead:light-dark(#6a3fc4,#b49bff)}
+--bg:light-dark(#f4f3ee,#141612);--panel:light-dark(#ffffff,#1d201b);--ink:light-dark(#191b17,#ecebe4);--mute:light-dark(#5b5e56,#a4a79c);
+--sea:light-dark(#b9c6c4,#0f1311);--land:light-dark(#dcd9cd,#2a2d27);--border:light-dark(#c9c6ba,#3c4037);--line:light-dark(#e3e1d8,#2c2f29);
+--acc:#ff5b2e;--open:#3fbf6a;--res:#f0b429;--closed:#ff4d3a;--lead:#b08cff;--unk:#9aa093;
+--top:env(safe-area-inset-top,0px);--bot:env(safe-area-inset-bottom,0px)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
-*{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,system-ui,sans-serif;overflow-x:clip}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{margin:0;background:var(--sea);color:var(--ink);font:16px/1.5 Archivo,system-ui,-apple-system,sans-serif;overflow:hidden;overscroll-behavior:none}
 h1,h2,h3{font-family:"Archivo Narrow",Archivo,sans-serif;line-height:1.05;margin:0}
 button,input,textarea,select{font:inherit;color:inherit}
-button{cursor:pointer;min-height:44px;border-radius:8px;border:1px solid var(--border);background:var(--panel);padding:0 14px}
-button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
-.btn{display:inline-flex;align-items:center;min-height:44px;border-radius:8px;border:1px solid var(--border);background:var(--panel);padding:0 14px;color:var(--ink);text-decoration:none}
-.pri{background:var(--acc);border-color:var(--acc);color:#1a0b05;font-weight:600}
-input,textarea,select{font-size:16px;width:100%;padding:10px 12px;border-radius:8px;border:1px solid var(--border);background:var(--bg)}
-header{display:flex;flex-wrap:wrap;gap:10px 20px;align-items:center;justify-content:space-between;padding:14px clamp(16px,3vw,28px);border-bottom:1px solid var(--line)}
-header h1{font-size:clamp(28px,4vw,44px)}
-header h1 b{color:var(--acc)}
-header p{margin:0;color:var(--mute);font-size:14px}
-main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,400px);height:calc(100vh - 82px);min-height:560px}
-#mapwrap{position:relative;background:var(--sea);overflow:hidden}
-#map{width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+button{cursor:pointer;min-height:44px;border-radius:12px;border:1px solid var(--border);background:var(--panel);padding:0 14px;font-weight:600}
+button:disabled{opacity:.5}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.pri{background:var(--acc);border-color:var(--acc);color:#1a0904}
+input,textarea,select{font-size:16px;width:100%;padding:11px 12px;border-radius:12px;border:1px solid var(--border);background:var(--bg)}
+svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;vertical-align:middle}
+
+#map{position:fixed;inset:0;overflow:hidden;touch-action:none;background:var(--sea);cursor:grab}
 #map.adding{cursor:crosshair}
-.land{fill:var(--land);stroke:var(--border);stroke-width:.6px;vector-effect:non-scaling-stroke}
-.grat{fill:none;stroke:var(--line);stroke-width:.5px;vector-effect:non-scaling-stroke;opacity:.6}
-.pin{cursor:pointer;stroke:var(--bg);vector-effect:non-scaling-stroke;stroke-width:2px}
-.pin.sel{stroke:var(--ink);stroke-width:3px}
-.pin.lead{fill:transparent!important;stroke:var(--lead);stroke-width:2.5px;stroke-dasharray:3 2}
-.pin.mine{stroke:var(--acc);stroke-width:2.5px}
-.lbl{font:600 12px Archivo,sans-serif;fill:var(--ink);paint-order:stroke;stroke:var(--sea);stroke-width:3px;pointer-events:none}
-.mapctl{position:absolute;right:12px;top:12px;display:flex;flex-direction:column;gap:6px}
-.mapctl button{width:44px;padding:0;font-size:20px}
-#hint{position:absolute;left:12px;top:12px;background:var(--acc);color:#1a0b05;font-weight:600;padding:8px 12px;border-radius:8px;display:none}
-.legend{position:absolute;left:12px;bottom:12px;display:flex;flex-wrap:wrap;gap:6px 14px;background:color-mix(in srgb,var(--panel) 88%,transparent);padding:8px 12px;border-radius:8px;font-size:13px}
-.legend i{display:inline-block;width:11px;height:11px;border-radius:50%;margin-inline-end:6px;vertical-align:-1px}
-aside{background:var(--panel);border-left:1px solid var(--line);display:flex;flex-direction:column;overflow:hidden}
-.tabs{display:flex;border-bottom:1px solid var(--line)}
-.tabs button{flex:1;border:0;border-radius:0;background:none;font-weight:600;color:var(--mute);border-bottom:3px solid transparent}
-.tabs button[aria-selected=true]{color:var(--ink);border-color:var(--acc)}
-.pane{padding:16px;overflow:auto;flex:1;display:none}
+#land{position:absolute;inset:0;width:100%;height:100%}
+.land{fill:var(--land);stroke:var(--border);stroke-width:.7px;vector-effect:non-scaling-stroke}
+#sat{position:absolute;left:0;top:0;transform-origin:0 0;pointer-events:none;user-select:none;display:none;image-rendering:auto}
+#pins{position:absolute;inset:0;pointer-events:none}
+.pin{position:absolute;left:0;top:0;pointer-events:auto;border:0;background:none;padding:0;min-height:0;width:34px;height:34px;margin:-17px 0 0 -17px;display:grid;place-items:center}
+.pin i{width:16px;height:16px;border-radius:50%;border:2.5px solid #fff;box-shadow:0 1px 4px #0009}
+.pin.mine i{border-color:var(--acc);border-width:3px}
+.pin.lead i{background:transparent!important;border:3px dashed var(--lead);width:20px;height:20px;box-shadow:0 0 0 2px #0006}
+.pin.sel i{width:22px;height:22px;box-shadow:0 0 0 4px #ffffffaa,0 2px 8px #000a}
+.pin span{position:absolute;left:30px;top:6px;white-space:nowrap;font:600 13px Archivo,sans-serif;color:#fff;text-shadow:0 0 3px #000,0 0 6px #000;pointer-events:none;display:none}
+.pin.lab span,.pin.sel span{display:block}
+.pin b{position:absolute;inset:0;display:grid;place-items:center;font:700 11px Archivo,sans-serif;color:#fff;text-shadow:0 0 3px #000;pointer-events:none}
+.pin.lead i{border-radius:50%}
+
+#top{position:fixed;left:0;right:0;top:0;padding:calc(var(--top) + 10px) 12px 0;display:flex;gap:8px;align-items:center;z-index:5;pointer-events:none}
+#top>*{pointer-events:auto}
+#brand{font:700 20px "Archivo Narrow",sans-serif;background:var(--panel);border-radius:12px;padding:0 12px;height:46px;display:flex;align-items:center;box-shadow:0 2px 10px #0004;white-space:nowrap}
+#brand b{color:var(--acc)}
+#sform{flex:1;max-width:460px;position:relative}
+#q{height:46px;border:0;box-shadow:0 2px 10px #0004;background:var(--panel);padding-inline-start:40px}
+#sform svg{position:absolute;left:12px;top:12px;color:var(--mute)}
+#ctl{position:fixed;right:12px;top:calc(var(--top) + 66px);display:flex;flex-direction:column;gap:8px;z-index:5}
+#ctl button{width:48px;height:48px;padding:0;box-shadow:0 2px 10px #0004;display:grid;place-items:center;font-size:12px}
+#ctl #layer{font-size:11px;line-height:1.1}
+#ctl #scan{background:var(--lead);border-color:var(--lead);color:#1b1030}
+#ctl #add[aria-pressed=true]{background:var(--acc);color:#1a0904;border-color:var(--acc)}
+#attr{position:fixed;right:8px;z-index:3;font-size:11px;color:#fff;text-shadow:0 0 3px #000;bottom:calc(var(--sheet,0px) + 6px);display:none}
+#toast{position:fixed;left:50%;top:calc(var(--top) + 66px);transform:translateX(-50%);z-index:9;background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-weight:600;font-size:14px;max-width:min(90vw,420px);text-align:center;display:none;box-shadow:0 4px 16px #0006}
+#busy{position:fixed;left:0;right:0;top:0;height:3px;z-index:10;background:linear-gradient(90deg,transparent,var(--lead),transparent);background-size:50% 100%;animation:b 1.1s linear infinite;display:none}
+@keyframes b{from{background-position:-50% 0}to{background-position:150% 0}}
+
+#sheet{position:fixed;z-index:6;background:var(--panel);display:flex;flex-direction:column;box-shadow:0 -4px 24px #0005}
+#grab{border:0;background:none;min-height:28px;width:100%;display:grid;place-items:center;cursor:ns-resize;touch-action:none;border-radius:0}
+#grab i{width:42px;height:5px;border-radius:9px;background:var(--border)}
+.tabs{display:flex;gap:4px;padding:0 12px 8px;border-bottom:1px solid var(--line)}
+.tabs button{flex:1;border:0;background:none;color:var(--mute);border-radius:10px;min-height:40px}
+.tabs button[aria-selected=true]{background:var(--bg);color:var(--ink)}
+.pane{display:none;padding:14px 16px calc(var(--bot) + 20px);overflow:auto;flex:1;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
 .pane.on{display:block}
-.chips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
-.chips button{min-height:36px;font-size:14px;border-radius:99px;padding:0 12px}
-.chips button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+@media(max-width:899px){
+ #sheet{left:0;right:0;bottom:0;height:var(--sh,150px);border-radius:20px 20px 0 0;transition:height .25s ease}
+ #sheet.drag{transition:none}
+ #brand{display:none}
+}
+@media(min-width:900px){
+ #sheet{left:12px;top:calc(var(--top) + 68px);bottom:12px;width:390px;border-radius:16px}
+ #grab{display:none}.tabs{padding-top:10px}
+ #top{padding-left:12px}#sform{flex:0 1 330px}
+}
+.chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;margin:0 -2px 8px}
+.chips button{min-height:36px;font-size:13px;border-radius:99px;padding:0 12px;white-space:nowrap;flex:none}
+.chips button[aria-pressed=false]{opacity:.45}
 ul{list-style:none;margin:0;padding:0}
-.item{display:grid;grid-template-columns:12px minmax(0,1fr);gap:4px 10px;padding:10px 6px;border-bottom:1px solid var(--line);cursor:pointer;border-radius:6px}
-.item:hover,.item.sel{background:color-mix(in srgb,var(--acc) 12%,transparent)}
-.item i{width:12px;height:12px;border-radius:50%;margin-top:6px}
+.item{display:grid;grid-template-columns:14px minmax(0,1fr) auto;gap:2px 12px;align-items:center;padding:11px 4px;border-bottom:1px solid var(--line);cursor:pointer}
+.item i{width:14px;height:14px;border-radius:50%}
 .item b{display:block;font-weight:600}
 .item small{color:var(--mute);font-size:13px}
-.card h2{font-size:30px;margin:4px 0 6px}
+.item em{font-style:normal;color:var(--mute);font-size:13px}
+.note{color:var(--mute);font-size:13px;margin:8px 0}
+h2{font-size:28px;margin:2px 0 8px}
 .meta{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
-.tag{font-size:13px;padding:2px 10px;border-radius:99px;border:1px solid var(--border)}
-.tag.s{color:#fff;border:0}
+.tag{font-size:13px;padding:3px 10px;border-radius:99px;border:1px solid var(--border)}
+.tag.s{color:#111;border:0;font-weight:600}
 .row{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
-.note{color:var(--mute);font-size:13px}
-.brief{white-space:pre-wrap;background:var(--bg);border-radius:8px;padding:12px;margin-top:10px;font-size:15px}
+.row>*{flex:1 1 auto}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;border-radius:12px;border:1px solid var(--border);padding:0 14px;color:var(--ink);text-decoration:none;font-weight:600}
+.shot{width:100%;aspect-ratio:2/1;border-radius:12px;background:var(--bg);object-fit:cover;display:block;margin:10px 0}
+.brief{white-space:pre-wrap;background:var(--bg);border-radius:12px;padding:12px 14px;margin-top:10px;font-size:15px}
 .brief:empty{display:none}
 label{display:block;font-weight:600;font-size:14px;margin:12px 0 4px}
-.lead{border:1px dashed var(--lead);border-radius:8px;padding:12px;margin:10px 0}
-.lead b{font-size:17px}
-.warn{border-left:4px solid var(--acc);padding:8px 12px;background:var(--bg);font-size:14px;border-radius:0 8px 8px 0;margin:12px 0}
-#count{color:var(--mute);font-size:13px}
-@media(max-width:860px){main{grid-template-columns:minmax(0,1fr);height:auto}#mapwrap{height:58vh;min-height:340px}aside{border-left:0;border-top:1px solid var(--line)}.pane{max-height:none}}
-@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+.lead{border:1.5px dashed var(--lead);border-radius:12px;padding:12px;margin:10px 0}
+.lead b{font-size:16px}
+.lead p{margin:6px 0}
+.warn{border-left:4px solid var(--acc);padding:8px 12px;background:var(--bg);font-size:13px;border-radius:0 10px 10px 0;margin:12px 0}
+.big{font:700 22px "Archivo Narrow",sans-serif}
+.how{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin:10px 0}
+.how div{background:var(--bg);border-radius:12px;padding:10px 12px;font-size:13px}
+.how b{display:block;font-size:14px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
 <body>
-<header>
-  <div><h1>Lost <b>places</b> atlas</h1><p>Abandoned spots worth knowing — and an AI scout to find more.</p></div>
-  <p id="count">Loading map…</p>
-</header>
-<main>
-  <div id="mapwrap">
-    <svg id="map" role="img" aria-label="World map of abandoned places"></svg>
-    <div id="hint">Click the map to drop your pin · Esc to cancel</div>
-    <div class="mapctl">
-      <button id="zin" aria-label="Zoom in">+</button>
-      <button id="zout" aria-label="Zoom out">−</button>
-      <button id="zreset" aria-label="Reset view">⟲</button>
-    </div>
-    <div class="legend">
-      <span><i style="background:var(--open)"></i>Open to visit</span>
-      <span><i style="background:var(--res)"></i>Restricted</span>
-      <span><i style="background:var(--closed)"></i>Off-limits</span>
-      <span><i style="border:2px dashed var(--lead)"></i>AI lead</span>
-    </div>
+<div id="map" aria-label="Map of abandoned places">
+  <svg id="land" aria-hidden="true"><g id="lg"></g></svg>
+  <img id="sat" alt="">
+  <div id="pins"></div>
+</div>
+<div id="busy"></div>
+
+<div id="top">
+  <div id="brand">Lost <b>&nbsp;places</b></div>
+  <form id="sform" role="search">
+    <svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+    <input id="q" type="search" placeholder="Search spots or go to a place" aria-label="Search spots or places" enterkeyhint="search" autocomplete="off">
+  </form>
+</div>
+
+<div id="ctl">
+  <button id="layer" aria-label="Change map layer">Hybrid</button>
+  <button id="scan" aria-label="AI scan this view for abandoned buildings" title="AI scan this view"><svg class="i" viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
+  <button id="add" aria-pressed="false" aria-label="Drop a pin" title="Drop a pin"><svg class="i" viewBox="0 0 24 24"><path d="M12 22s7-6.5 7-12a7 7 0 0 0-14 0c0 5.5 7 12 7 12z"/><path d="M12 7v6M9 10h6"/></svg></button>
+  <button id="zin" aria-label="Zoom in"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+  <button id="zout" aria-label="Zoom out"><svg class="i" viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+</div>
+<div id="attr">© Mapbox © Maxar © OpenStreetMap</div>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<section id="sheet" aria-label="Explorer panel">
+  <button id="grab" aria-label="Resize panel"><i></i></button>
+  <div class="tabs" role="tablist">
+    <button role="tab" aria-selected="true" data-p="p-spots">Spots</button>
+    <button role="tab" aria-selected="false" data-p="p-scout">AI scout</button>
+    <button role="tab" aria-selected="false" data-p="p-spot">Details</button>
   </div>
-  <aside>
-    <div class="tabs" role="tablist">
-      <button role="tab" id="t-spots" aria-selected="true" data-p="p-spots">Spots</button>
-      <button role="tab" id="t-spot" aria-selected="false" data-p="p-spot">Details</button>
-      <button role="tab" id="t-scout" aria-selected="false" data-p="p-scout">AI scout</button>
+  <div class="pane on" id="p-spots">
+    <div class="chips" id="chips"></div>
+    <ul id="list"></ul>
+    <p class="note">Coordinates are approximate and access rules change. Check before any visit.</p>
+  </div>
+  <div class="pane" id="p-scout">
+    <p class="big" style="margin:0 0 4px">Two ways to find new spots</p>
+    <div class="how">
+      <div><b>Scan the view</b>Zoom right in on satellite, then tap the purple eye. The AI looks for collapsed roofs, overgrown lots and empty car parks.</div>
+      <div><b>Ask the scout</b>Name an area below. The AI lists documented abandoned places there and checks their coordinates.</div>
     </div>
-    <section class="pane on" id="p-spots">
-      <input id="q" type="search" placeholder="Search name, country, type…" aria-label="Search spots">
-      <div class="chips" id="chips"></div>
-      <div class="row" style="margin-top:0"><button class="pri" id="addbtn">+ Drop a pin</button></div>
-      <ul id="list"></ul>
-      <p class="note">Coordinates are approximate and access changes. Check the current rules before any visit.</p>
-    </section>
-    <section class="pane" id="p-spot"><div id="card"><p class="note">Pick a pin on the map or in the list.</p></div></section>
-    <section class="pane" id="p-scout">
-      <h2 style="font-size:26px">Find new spots</h2>
-      <p class="note">Describe an area and what you're into. The scout suggests documented abandoned places and drops them on the map as dashed leads.</p>
-      <label for="area">Where</label>
-      <input id="area" placeholder="e.g. Rust Belt Ohio, Northern Italy, around Detroit">
-      <label for="vibe">What kind</label>
-      <select id="vibe">
-        <option>Anything abandoned</option><option>Ghost towns</option><option>Industrial (factories, mills, power plants)</option>
-        <option>Hospitals &amp; asylums</option><option>Theme parks &amp; resorts</option><option>Military &amp; Cold War</option>
-        <option>Churches &amp; castles</option><option>Legal to visit only</option>
-      </select>
-      <div class="row"><button class="pri" id="scout">Scout this area</button><button id="clearleads">Clear leads</button></div>
-      <div class="warn">AI leads are starting points, not permission. Coordinates can be off, and sites get demolished, sold or fenced. Never enter private property without consent.</div>
-      <p id="scoutmsg" class="note"></p>
-      <div id="leads"></div>
-    </section>
-  </aside>
-</main>
+    <button class="pri" id="scan2" style="width:100%;background:var(--lead);border-color:var(--lead);color:#1b1030">Scan what's on screen</button>
+    <label for="area">Area</label>
+    <input id="area" placeholder="Leave blank to use the map view, or type e.g. Gary, Indiana">
+    <label for="vibe">Looking for</label>
+    <select id="vibe">
+      <option>Anything abandoned</option><option>Houses and farmsteads</option><option>Ghost towns</option>
+      <option>Factories, mills and power plants</option><option>Hospitals, asylums and schools</option><option>Theme parks, malls and hotels</option>
+      <option>Military and Cold War sites</option><option>Churches and castles</option><option>Tunnels, bridges and railways</option><option>Legal to visit only</option>
+    </select>
+    <div class="row"><button class="pri" id="scout">Ask the scout</button><button id="clearleads">Clear AI pins</button></div>
+    <p id="scoutmsg" class="note" aria-live="polite"></p>
+    <div id="leads"></div>
+    <div class="warn">AI finds are leads, not permission. Satellite photos can't prove a building is empty: houses may still be lived in. Never enter private property without the owner's consent.</div>
+  </div>
+  <div class="pane" id="p-spot"><div id="card"><p class="note">Tap a pin on the map or pick one from the list.</p></div></div>
+</section>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
@@ -159,132 +202,257 @@ const CURATED=[
 ].map((r,i)=>({id:"c"+i,name:r[0],country:r[1],lat:r[2],lon:r[3],type:r[4],status:r[5],year:r[6],note:r[7],src:"curated"}));
 
 const ST={open:"Open to visit",restricted:"Restricted",closed:"Off-limits",unknown:"Unverified"};
-const SC={open:"var(--open)",restricted:"var(--res)",closed:"var(--closed)",unknown:"var(--mute)"};
+const SC={open:"var(--open)",restricted:"var(--res)",closed:"var(--closed)",unknown:"var(--unk)"};
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const $=id=>document.getElementById(id);
+const mobile=()=>innerWidth<900;
+const reduce=matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-let mine=[],leads=[],sel=null,filt=new Set(["open","restricted","closed","unknown"]),adding=false;
-let db=null,uid=null,sample=null;
+let mine=[],leads=[],sel=null,filt=new Set(Object.keys(ST)),adding=false;
+let db=null,uid=null,sample=null,mcp=null,canSee=false;
+let mode="hybrid";
 try{mine=JSON.parse(localStorage.getItem("urbex-mine")||"[]")}catch(e){}
+try{mode=localStorage.getItem("urbex-layer")||mode}catch(e){}
 const all=()=>[...CURATED,...mine,...leads];
 
-const svg=d3.select("#map"),g=svg.append("g"),gl=g.append("g"),gp=g.append("g");
-const proj=d3.geoNaturalEarth1();const path=d3.geoPath(proj);
-let W=800,H=500,land=null,k=1;
-const zoom=d3.zoom().scaleExtent([1,400]).on("zoom",e=>{k=e.transform.k;g.attr("transform",e.transform);sizePins()});
-svg.call(zoom).on("dblclick.zoom",null);
+// ---------- toast & busy ----------
+let tt;function toast(m,ms=3200){const t=$("toast");t.textContent=m;t.style.display="block";clearTimeout(tt);tt=setTimeout(()=>t.style.display="none",ms)}
+let busyN=0;function busy(on){busyN=Math.max(0,busyN+(on?1:-1));$("busy").style.display=busyN?"block":"none"}
 
-function fit(){
-  const r=$("map").getBoundingClientRect();W=r.width;H=r.height;
-  proj.fitExtent([[8,8],[W-8,H-8]],{type:"Sphere"});
-  gl.selectAll("path").attr("d",path);drawPins();
-}
-new ResizeObserver(fit).observe($("map"));
+// ---------- map core (web mercator, 512 base units = world, mapbox zoom = log2(k)) ----------
+const proj=d3.geoMercator().scale(512/(2*Math.PI)).translate([256,256]);
+const path=d3.geoPath(proj);
+const mapEl=$("map"),lg=d3.select("#lg");
+let W=innerWidth,H=innerHeight,T=d3.zoomIdentity;
+const zoom=d3.zoom().scaleExtent([.6,2**20]).filter(e=>(!e.ctrlKey||e.type==="wheel")&&!e.button&&(e.type==="wheel"||!e.target.closest(".pin")))
+  .on("zoom",e=>{T=e.transform;render();queueSat()});
+const mapSel=d3.select(mapEl).call(zoom);
 
 fetch("world.json").then(r=>r.json()).then(t=>{
-  land=topojson.feature(t,t.objects.countries);
-  gl.append("path").attr("class","grat").datum(d3.geoGraticule10());
-  gl.selectAll(".land").data(land.features).join("path").attr("class","land");
-  fit();
-}).catch(()=>{$("count").textContent="Map outline failed to load — pins still work."});
+  lg.selectAll("path").data(topojson.feature(t,t.objects.countries).features).join("path").attr("class","land").attr("d",path);
+}).catch(()=>{});
 
+function cover(){ // part of the screen hidden by the sheet
+  const r=$("sheet").getBoundingClientRect();
+  return mobile()?{l:0,b:Math.min(r.height,H*.6)}:{l:r.right,b:0};
+}
+function viewFor(lon,lat,z){
+  const k=2**z,[bx,by]=proj([lon,lat]),c=cover();
+  const cx=(W+c.l)/2,cy=(H-c.b)/2+30;
+  return d3.zoomIdentity.translate(cx-bx*k,cy-by*k).scale(k);
+}
+function flyTo(lon,lat,z){mapSel.transition().duration(reduce?0:1400).call(zoom.transform,viewFor(lon,lat,z))}
+function home(){const k=Math.max(W/512,1)*1.05;mapSel.call(zoom.transform,d3.zoomIdentity.translate(W/2-256*k,(H-cover().b)/2-200*k).scale(k))}
+
+// ---------- pins ----------
+const pinEls=new Map();
 function visible(){
   const q=$("q").value.trim().toLowerCase();
-  return all().filter(s=>(filt.has(s.status)||s.src==="lead")&&(!q||[s.name,s.country,s.type,s.note].join(" ").toLowerCase().includes(q)));
-}
-function sizePins(){
-  gp.selectAll("circle").attr("r",d=>(d.id===sel?8:6)/k);
-  gp.selectAll("text").style("font-size",12/k+"px").style("stroke-width",3/k+"px").attr("dx",10/k).attr("dy",4/k).style("display",k>3?null:"none");
+  return all().filter(s=>s.src==="lead"||(filt.has(s.status)&&(!q||[s.name,s.country,s.type,s.note].join(" ").toLowerCase().includes(q))));
 }
 function drawPins(){
-  const v=visible().map(d=>({...d,xy:proj([d.lon,d.lat])}));
-  gp.selectAll("circle").data(v,d=>d.id).join("circle")
-    .attr("class",d=>"pin "+(d.src==="lead"?"lead ":"")+(d.src==="mine"?"mine ":"")+(d.id===sel?"sel":""))
-    .attr("cx",d=>d.xy[0]).attr("cy",d=>d.xy[1]).attr("fill",d=>SC[d.status]||SC.unknown)
-    .on("click",(e,d)=>{e.stopPropagation();pick(d.id)})
-    .selectAll("title").data(d=>[d]).join("title").text(d=>d.name);
-  gp.selectAll("text").data(v,d=>d.id).join("text").attr("class","lbl").attr("x",d=>d.xy[0]).attr("y",d=>d.xy[1]).text(d=>d.name);
-  gp.selectAll("circle").filter(d=>d.id===sel).raise();
-  sizePins();renderList(v);
+  const v=visible(),keep=new Set();
+  v.forEach((s,i)=>{
+    keep.add(s.id);let el=pinEls.get(s.id);
+    if(!el){el=document.createElement("button");el.className="pin";el.innerHTML="<i></i><b></b><span></span>";
+      el.addEventListener("click",e=>{e.stopPropagation();pick(s.id)});$("pins").appendChild(el);pinEls.set(s.id,el)}
+    el.dataset.id=s.id;el._b=proj([s.lon,s.lat]);
+    el.className="pin"+(s.src==="lead"?" lead":"")+(s.src==="mine"?" mine":"")+(s.id===sel?" sel":"");
+    el.querySelector("i").style.background=SC[s.status]||SC.unknown;
+    el.querySelector("b").textContent=s.n||"";
+    el.querySelector("span").textContent=s.name;
+    el.setAttribute("aria-label",s.name);
+  });
+  for(const [id,el] of pinEls)if(!keep.has(id)){el.remove();pinEls.delete(id)}
+  render();renderList(v);
 }
+function render(){
+  const k=T.k,lab=k>=2**7;
+  lg.attr("transform",T.toString());
+  for(const el of pinEls.values()){
+    const x=T.x+k*el._b[0],y=T.y+k*el._b[1];
+    const on=x>-60&&x<W+60&&y>-60&&y<H+60;
+    el.style.display=on?"":"none";
+    if(on){el.style.transform=`translate(${x}px,${y}px)`;el.classList.toggle("lab",lab)}
+  }
+  if(satCur){const s=$("sat"),g=satCur.geo;
+    s.style.transform=`translate(${T.x+k*g.x}px,${T.y+k*g.y}px)`;s.style.width=k*g.w+"px";s.style.height=k*g.h+"px";}
+  const showSat=satCur&&mode!=="map";
+  $("sat").style.display=showSat?"block":"none";$("attr").style.display=showSat?"block":"none";
+  $("land").style.display=showSat&&k>2**9?"none":"";
+}
+
+// ---------- satellite via the viewer's Mapbox connector ----------
+let satCur=null,satTimer=null,satSeq=0;const satCache=new Map();
+const STYLE={sat:"mapbox/satellite-v9",hybrid:"mapbox/satellite-streets-v12"};
+function queueSat(){clearTimeout(satTimer);satTimer=setTimeout(fetchSat,450)}
+function findImg(r){const c=(r&&r.content)||[];for(const b of c)if(b&&b.type==="image"&&b.data)return{b64:b.data,mime:b.mimeType||"image/jpeg"};return null}
+async function fetchSat(){
+  if(!mcp||mode==="map")return render();
+  let z=Math.log2(T.k);if(z<2){satCur=null;return render()}
+  const s=Math.max(W/1280,H/1280,1),zr=Math.round(Math.min(22,z-Math.log2(s))*100)/100;
+  const sw=Math.round(W/s),sh=Math.round(H/s);
+  let [lon,lat]=proj.invert([(W/2-T.x)/T.k,(H/2-T.y)/T.k]);
+  if(!isFinite(lon)||Math.abs(lon)>180||Math.abs(lat)>85)return;
+  lon=+lon.toFixed(5);lat=+lat.toFixed(5);
+  const key=[mode,lon,lat,zr,sw,sh].join("|");
+  if(satCache.has(key)){setSat(satCache.get(key));return}
+  const seq=++satSeq;const hd=devicePixelRatio>1&&sw*sh<=520000;
+  const input={center:{longitude:lon,latitude:lat},zoom:zr,size:{width:sw,height:sh},style:STYLE[mode],highDensity:hd};
+  busy(true);
+  try{
+    let r;
+    try{r=await mcp.callTool("Mapbox","static_map_image_tool",input,{cache:{staleTime:864e5,gcTime:864e5}})}
+    catch(e){if(e&&e.code==="response_too_large"&&hd)r=await mcp.callTool("Mapbox","static_map_image_tool",{...input,highDensity:false});else throw e}
+    const img=findImg(r);if(!img)throw{code:"no_image"};
+    const [bx,by]=proj([lon,lat]),u=2**zr,gw=sw/u,gh=sh/u;
+    const item={...img,url:`data:${img.mime};base64,${img.b64}`,geo:{x:bx-gw/2,y:by-gh/2,w:gw,h:gh},lon,lat,z:zr,sw,sh};
+    const pre=new Image();pre.src=item.url;try{await pre.decode()}catch(e){}
+    satCache.set(key,item);if(satCache.size>30)satCache.delete(satCache.keys().next().value);
+    if(seq===satSeq)setSat(item);
+  }catch(e){satFail(e)}finally{busy(false)}
+}
+function setSat(item){satCur=item;$("sat").src=item.url;render()}
+let failShown=false;
+function satFail(e){
+  const c=e&&e.code;if(failShown&&c!=="needs_reauth")return;failShown=true;
+  toast(c==="server_not_connected"?"Satellite needs the Mapbox connector — add it in claude.ai Settings → Connectors.":
+    c==="needs_reauth"?"Reconnect Mapbox in claude.ai Settings → Connectors to see satellite.":
+    c==="not_in_manifest"||c==="approval_required"?"Satellite is off because Mapbox access wasn't allowed for this page.":
+    c==="blocked_by_policy"?"Satellite imagery isn't available for your account here.":
+    "Satellite imagery didn't load. Pan the map to try again.",5000);
+  if(c!=="server_unavailable"&&c!=="upstream_error")failShown=true;else setTimeout(()=>failShown=false,15000);
+}
+const LAYERS=["hybrid","sat","map"],LN={hybrid:"Hybrid",sat:"Satellite",map:"Map"};
+function setLayer(m){mode=m;$("layer").textContent=LN[m];try{localStorage.setItem("urbex-layer",m)}catch(e){}
+  if(m!=="map"&&!mcp)toast("Satellite needs your Mapbox connector — loading…");satCur=null;render();fetchSat()}
+$("layer").onclick=()=>setLayer(LAYERS[(LAYERS.indexOf(mode)+1)%3]);
+$("layer").textContent=LN[mode];
+
+// ---------- sheet ----------
+const sheet=$("sheet");const SNAP=()=>[150,Math.round(innerHeight*.5),Math.round(innerHeight-80-(parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--top"))||0))];
+let snapI=0;
+function setSheet(i){snapI=Math.max(0,Math.min(2,i));const h=SNAP()[snapI];sheet.style.setProperty("--sh",h+"px");document.documentElement.style.setProperty("--sheet",(mobile()?h:0)+"px")}
+setSheet(0);
+let dragY=null,startH=0,moved=false;
+$("grab").addEventListener("pointerdown",e=>{dragY=e.clientY;startH=sheet.getBoundingClientRect().height;moved=false;sheet.classList.add("drag");$("grab").setPointerCapture(e.pointerId)});
+$("grab").addEventListener("pointermove",e=>{if(dragY==null)return;const d=dragY-e.clientY;if(Math.abs(d)>4)moved=true;sheet.style.setProperty("--sh",Math.max(90,Math.min(innerHeight-60,startH+d))+"px")});
+$("grab").addEventListener("pointerup",e=>{if(dragY==null)return;sheet.classList.remove("drag");const h=sheet.getBoundingClientRect().height;dragY=null;
+  if(!moved){setSheet(snapI===0?1:snapI===1?2:0);return}
+  const s=SNAP();let best=0;s.forEach((v,i)=>{if(Math.abs(v-h)<Math.abs(s[best]-h))best=i});setSheet(best)});
+function tab(id,open){document.querySelectorAll(".tabs button").forEach(b=>{const on=b.dataset.p===id;b.setAttribute("aria-selected",on);$(b.dataset.p).classList.toggle("on",on)});if(open&&mobile()&&snapI===0)setSheet(1)}
+document.querySelectorAll(".tabs button").forEach(b=>b.addEventListener("click",()=>tab(b.dataset.p,true)));
+
+// ---------- list & filters ----------
+$("chips").innerHTML=Object.keys(ST).map(c=>`<button aria-pressed="true" data-s="${c}"><span style="color:${SC[c]}">●</span> ${ST[c]}</button>`).join("");
+$("chips").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;const s=b.dataset.s;filt.has(s)?filt.delete(s):filt.add(s);b.setAttribute("aria-pressed",filt.has(s));drawPins()});
 function renderList(v){
-  const n=CURATED.length+mine.length;
-  $("count").textContent=`${n} spots pinned${mine.length?` · ${mine.length} yours`:""}${leads.length?` · ${leads.length} AI leads`:""}`;
-  $("list").innerHTML=v.filter(s=>s.src!=="lead").sort((a,b)=>a.name.localeCompare(b.name)).map(s=>
-    `<li class="item ${s.id===sel?"sel":""}" data-id="${esc(s.id)}" tabindex="0"><i style="background:${SC[s.status]||SC.unknown}"></i><div><b>${esc(s.name)}</b><small>${esc(s.country)} · ${esc(s.type)}${s.src==="mine"?" · your pin":""}</small></div></li>`).join("")||`<li class="note">No spots match.</li>`;
+  $("list").innerHTML=v.filter(s=>s.src!=="lead").sort((a,b)=>(a.src==="mine"?0:1)-(b.src==="mine"?0:1)||a.name.localeCompare(b.name)).map(s=>
+    `<li class="item" data-id="${esc(s.id)}" tabindex="0"><i style="background:${SC[s.status]||SC.unknown}"></i><div><b>${esc(s.name)}</b><small>${esc(s.country)} · ${esc(s.type)}</small></div><em>${s.src==="mine"?"Yours":esc(s.year||"")}</em></li>`).join("")||`<li class="note">No spots match.</li>`;
 }
 $("list").addEventListener("click",e=>{const li=e.target.closest("[data-id]");if(li)pick(li.dataset.id,true)});
 $("list").addEventListener("keydown",e=>{const li=e.target.closest("[data-id]");if(li&&e.key==="Enter")pick(li.dataset.id,true)});
-
-function flyTo(s,z=8){
-  const [x,y]=proj([s.lon,s.lat]);
-  svg.transition().duration(matchMedia("(prefers-reduced-motion: reduce)").matches?0:900)
-    .call(zoom.transform,d3.zoomIdentity.translate(W/2-x*z,H/2-y*z).scale(z));
-}
-function tab(id){document.querySelectorAll(".tabs button").forEach(b=>{const on=b.dataset.p===id;b.setAttribute("aria-selected",on);$(b.dataset.p).classList.toggle("on",on)})}
-document.querySelectorAll(".tabs button").forEach(b=>b.addEventListener("click",()=>tab(b.dataset.p)));
-
-function pick(id,fly){
-  sel=id;const s=all().find(x=>x.id===id);if(!s)return;
-  drawPins();if(fly)flyTo(s);renderCard(s);tab("p-spot");
-}
-function renderCard(s){
-  const gm=`https://www.google.com/maps/search/?api=1&query=${s.lat},${s.lon}`;
-  $("card").innerHTML=`<div class="card">
-   <p class="note">${esc(s.src==="mine"?"Your pin":s.src==="lead"?"AI lead — unverified":"Curated spot")}</p>
-   <h2>${esc(s.name)}</h2>
-   <div class="meta"><span class="tag s" style="background:${SC[s.status]||SC.unknown}">${esc(ST[s.status]||"Unverified")}</span><span class="tag">${esc(s.type)}</span><span class="tag">${esc(s.country)}</span>${s.year?`<span class="tag">Abandoned ${esc(s.year)}</span>`:""}</div>
-   <p>${esc(s.note)}</p>
-   <p class="note">${s.lat.toFixed(3)}, ${s.lon.toFixed(3)} (approximate)</p>
-   <div class="row"><button id="fly">Zoom here</button><a class="btn" href="${gm}" target="_blank" rel="noopener">Open in Maps ↗</a>
-   ${s.src==="lead"?`<button class="pri" id="keep">Save to my map</button>`:""}
-   ${s.src==="mine"?`<button id="del">Delete pin</button>`:""}</div>
-   ${sample?`<button class="pri" id="ask">Brief me: history, access, hazards</button>`:`<p class="note">AI briefings appear here once the scout is connected.</p>`}
-   <div class="brief" id="brief" aria-live="polite"></div></div>`;
-  $("fly").onclick=()=>flyTo(s);
-  if($("keep"))$("keep").onclick=()=>saveLead(s);
-  if($("del"))$("del").onclick=()=>delMine(s);
-  if($("ask"))$("ask").onclick=()=>brief(s);
-}
-
-const chips=Object.keys(ST);
-$("chips").innerHTML=chips.map(c=>`<button aria-pressed="true" data-s="${c}"><span style="color:${SC[c]}">●</span> ${ST[c]}</button>`).join("");
-$("chips").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;const s=b.dataset.s;filt.has(s)?filt.delete(s):filt.add(s);b.setAttribute("aria-pressed",filt.has(s));drawPins()});
 $("q").addEventListener("input",drawPins);
 
-$("zin").onclick=()=>svg.transition().call(zoom.scaleBy,2);
-$("zout").onclick=()=>svg.transition().call(zoom.scaleBy,.5);
-$("zreset").onclick=()=>svg.transition().call(zoom.transform,d3.zoomIdentity);
+// search: pins first, then a real place via Mapbox
+$("sform").addEventListener("submit",async e=>{
+  e.preventDefault();const q=$("q").value.trim();if(!q)return;$("q").blur();
+  const hit=visible().filter(s=>s.src!=="lead");if(hit.length===1){$("q").value="";pick(hit[0].id,true);return}
+  if(hit.length>1){tab("p-spots",true);return}
+  const p=await geocode(q);
+  if(p&&p.length){$("q").value="";drawPins();flyTo(p[0].lon,p[0].lat,14);toast(p[0].name||q)}
+  else toast(mcp?"Nothing found for that search.":"Place search needs the Mapbox connector.");
+});
+function coordsIn(o,out=[],d=0){
+  if(!o||d>8)return out;
+  if(Array.isArray(o)){o.forEach(x=>coordsIn(x,out,d+1));return out}
+  if(typeof o==="object"){
+    const c=o.coordinates||o.center||o.geometry&&o.geometry.coordinates;
+    let lon=o.longitude??o.lon??o.lng,lat=o.latitude??o.lat;
+    if(Array.isArray(c)&&c.length>=2&&typeof c[0]==="number"){lon=c[0];lat=c[1]}
+    else if(c&&typeof c==="object"&&typeof c.longitude==="number"){lon=c.longitude;lat=c.latitude}
+    if(typeof lon==="number"&&typeof lat==="number"){const pr=o.properties||o;out.push({lon,lat,name:pr.full_address||pr.name||pr.place_formatted||""});return out}
+    Object.values(o).forEach(v=>coordsIn(v,out,d+1));
+  }
+  return out;
+}
+function parseLoose(t){if(typeof t!=="string")return t;try{return JSON.parse(t)}catch(e){}
+  const out=[],re=/(-?\d{1,3}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)/g;let m;
+  const lines=t.split(/\n/);for(const l of lines){re.lastIndex=0;if((m=re.exec(l))){let a=+m[1],b=+m[2];
+    const lonFirst=/lon|lng/i.test(l.slice(0,m.index))&&!/lat.*lon/i.test(l.slice(0,m.index));
+    if(/latitude[^\d-]*$/i.test(l.slice(0,m.index))||(!lonFirst&&Math.abs(a)<=90&&!/longitude[^\d-]*$/i.test(l.slice(0,m.index))))out.push({lat:a,lon:b,name:l.slice(0,m.index).replace(/[^\w ,.'-]/g," ").trim()});else out.push({lon:a,lat:b,name:""});}}
+  return out}
+async function geocode(q){
+  if(!mcp)return null;busy(true);
+  try{const c=viewCenter();const r=await mcp.callTool("Mapbox","search_and_geocode_tool",{q:q.slice(0,200),limit:3,...(c?{proximity:{longitude:c[0],latitude:c[1]}}:{})});
+    let p=coordsIn(r.structuredContent||r.payload);
+    if(!p.length)for(const b of r.content||[])if(b.type==="text"){const x=parseLoose(b.text);p=Array.isArray(x)?x:coordsIn(x);if(p.length)break}
+    return p.filter(x=>Math.abs(x.lat)<=90&&Math.abs(x.lon)<=180);
+  }catch(e){return null}finally{busy(false)}
+}
+function viewCenter(){const c=cover();const p=proj.invert([((W+c.l)/2-T.x)/T.k,((H-c.b)/2-T.y)/T.k]);return p&&isFinite(p[0])&&Math.abs(p[0])<=180?p:null}
 
-// --- your own pins ---
-function setAdding(on){adding=on;$("map").classList.toggle("adding",on);$("hint").style.display=on?"block":"none";$("addbtn").textContent=on?"Cancel":"+ Drop a pin"}
-$("addbtn").onclick=()=>setAdding(!adding);
+// ---------- detail card ----------
+function pick(id,fly){
+  sel=id;const s=all().find(x=>x.id===id);if(!s)return;
+  drawPins();if(fly)flyTo(s.lon,s.lat,Math.max(Math.log2(T.k),s.src==="lead"?17:15));
+  renderCard(s);tab("p-spot",true);
+}
+function renderCard(s){
+  const gm=`https://www.google.com/maps/@${s.lat},${s.lon},300m/data=!3m1!1e3`;
+  $("card").innerHTML=`
+   <p class="note" style="margin-top:0">${s.src==="mine"?"Your pin":s.src==="lead"?(s.scan?"AI satellite find — unverified":"AI scout lead — unverified"):"Curated spot"}</p>
+   <h2 id="ct"></h2>
+   <div class="meta"><span class="tag s" style="background:${SC[s.status]||SC.unknown}">${esc(ST[s.status]||"Unverified")}</span><span class="tag">${esc(s.type)}</span><span class="tag">${esc(s.country)}</span>${s.year?`<span class="tag">Abandoned ${esc(s.year)}</span>`:""}${s.conf?`<span class="tag">Confidence: ${esc(s.conf)}</span>`:""}</div>
+   <img class="shot" id="shot" alt="Satellite view of this spot" hidden>
+   <p id="cn"></p>
+   <p class="note">${s.lat.toFixed(5)}, ${s.lon.toFixed(5)}${s.src==="curated"?" (approximate)":""}</p>
+   <div class="row"><button id="fly">Zoom here</button><a class="btn" href="${gm}" target="_blank" rel="noopener">Google Maps ↗</a></div>
+   <div class="row">${s.src==="lead"?`<button class="pri" id="keep">Save to my pins</button>`:""}${s.src==="mine"?`<button id="del">Delete pin</button>`:""}
+   ${sample?`<button class="pri" id="ask">AI investigate</button>`:""}</div>
+   ${sample?"":`<p class="note">AI investigations need Claude access on this page.</p>`}
+   <div class="brief" id="brief" aria-live="polite"></div>`;
+  $("ct").textContent=s.name;$("cn").textContent=s.note||"";
+  $("fly").onclick=()=>flyTo(s.lon,s.lat,17);
+  if($("keep"))$("keep").onclick=()=>saveLead(s);
+  if($("del"))$("del").onclick=()=>delMine(s);
+  if($("ask"))$("ask").onclick=()=>investigate(s);
+  spotShot(s).then(im=>{if(im&&sel===s.id&&$("shot")){$("shot").src=im.url;$("shot").hidden=false}});
+}
+const shotCache=new Map();
+async function spotShot(s){
+  if(!mcp)return null;const key=s.lat+","+s.lon;if(shotCache.has(key))return shotCache.get(key);
+  try{const r=await mcp.callTool("Mapbox","static_map_image_tool",{center:{longitude:s.lon,latitude:s.lat},zoom:17,size:{width:640,height:320},style:"mapbox/satellite-v9",highDensity:false},{cache:{staleTime:6048e5,gcTime:6048e5}});
+    const im=findImg(r);if(!im)return null;const o={...im,url:`data:${im.mime};base64,${im.b64}`};shotCache.set(key,o);return o}catch(e){return null}
+}
+function b64Blob(b64,mime){const bin=atob(b64),a=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)a[i]=bin.charCodeAt(i);return new Blob([a],{type:mime})}
+
+// ---------- your pins ----------
+function setAdding(on){adding=on;mapEl.classList.toggle("adding",on);$("add").setAttribute("aria-pressed",on);if(on)toast("Tap the map to drop your pin",4000)}
+$("add").onclick=()=>setAdding(!adding);
 document.addEventListener("keydown",e=>{if(e.key==="Escape")setAdding(false)});
-svg.on("click",e=>{
-  if(!adding)return;
-  const [px,py]=d3.zoomTransform($("map")).invert(d3.pointer(e,$("map")));
-  const ll=proj.invert([px,py]);if(!ll)return;setAdding(false);
-  newPinForm(ll[1],ll[0]);
+mapEl.addEventListener("click",e=>{
+  if(!adding||e.target.closest(".pin"))return;
+  const r=mapEl.getBoundingClientRect();const ll=proj.invert([(e.clientX-r.left-T.x)/T.k,(e.clientY-r.top-T.y)/T.k]);
+  if(!ll||Math.abs(ll[1])>85)return;setAdding(false);newPinForm(ll[1],ll[0]);
 });
 function newPinForm(lat,lon){
-  tab("p-spot");
-  $("card").innerHTML=`<form id="pf"><h2 style="font-size:28px">New pin</h2><p class="note">${lat.toFixed(4)}, ${lon.toFixed(4)}</p>
-   <label for="pn">Name</label><input id="pn" required maxlength="80">
-   <label for="pc">Country / area</label><input id="pc" maxlength="60">
-   <label for="pt">Type</label><input id="pt" maxlength="40" placeholder="Factory, hospital, school…">
-   <label for="ps">Access</label><select id="ps">${chips.map(c=>`<option value="${c}">${ST[c]}</option>`).join("")}</select>
-   <label for="pnote">Notes</label><textarea id="pnote" rows="4" maxlength="1000" placeholder="Entry rules, hazards, best light, who owns it…"></textarea>
+  sel=null;drawPins();tab("p-spot",true);if(mobile())setSheet(2);
+  $("card").innerHTML=`<form id="pf"><h2>New pin</h2><p class="note">${lat.toFixed(5)}, ${lon.toFixed(5)}</p>
+   <label for="pn">Name</label><input id="pn" required maxlength="80" placeholder="Old paper mill">
+   <label for="pc">Area</label><input id="pc" maxlength="60" placeholder="Town, country">
+   <label for="pt">Type</label><input id="pt" maxlength="40" placeholder="Factory, house, hospital…">
+   <label for="ps">Access</label><select id="ps">${Object.keys(ST).map(c=>`<option value="${c}">${ST[c]}</option>`).join("")}</select>
+   <label for="pnote">Notes</label><textarea id="pnote" rows="4" maxlength="1000" placeholder="Who owns it, how to get permission, hazards, best light…"></textarea>
    <div class="row"><button class="pri" type="submit">Save pin</button><button type="button" id="pcancel">Cancel</button></div></form>`;
-  $("pn").focus();
-  $("pcancel").onclick=()=>{$("card").innerHTML=`<p class="note">Pick a pin on the map or in the list.</p>`};
+  $("pcancel").onclick=()=>{$("card").innerHTML=`<p class="note">Tap a pin on the map or pick one from the list.</p>`;setSheet(0)};
   $("pf").addEventListener("submit",e=>{e.preventDefault();
-    addMine({name:$("pn").value.trim(),country:$("pc").value.trim()||"—",type:$("pt").value.trim()||"Unknown",status:$("ps").value,note:$("pnote").value.trim(),lat,lon});
-  });
+    addMine({name:$("pn").value.trim(),country:$("pc").value.trim()||"—",type:$("pt").value.trim()||"Unknown",status:$("ps").value,note:$("pnote").value.trim(),lat,lon});setSheet(1)});
 }
 function persistLocal(){try{localStorage.setItem("urbex-mine",JSON.stringify(mine))}catch(e){}}
 async function addMine(p){
-  const s={...p,id:"m"+Date.now().toString(36),src:"mine",year:p.year||""};
-  mine.push(s);persistLocal();pick(s.id);
+  const s={name:p.name,country:p.country,type:p.type,status:p.status,note:p.note,lat:p.lat,lon:p.lon,year:p.year||"",id:"m"+Date.now().toString(36)+Math.random().toString(36).slice(2,5),src:"mine"};
+  mine.push(s);persistLocal();pick(s.id);toast("Pin saved");
   if(db&&uid){try{await db.doc(`data/users/${uid}/${s.id}`).set(s)}catch(e){}}
 }
 async function delMine(s){
@@ -292,11 +460,13 @@ async function delMine(s){
   $("card").innerHTML=`<p class="note">Pin deleted.</p>`;
   if(db&&uid){try{await db.doc(`data/users/${uid}/${s.id}`).delete()}catch(e){}}
 }
-function saveLead(s){leads=leads.filter(x=>x.id!==s.id);renderLeads();addMine({...s,status:s.status||"unknown"})}
+function saveLead(s){leads=leads.filter(x=>x.id!==s.id);renderLeads();addMine({...s,status:s.status||"unknown",note:s.note})}
 
-// --- AI scout ---
+// ---------- AI ----------
+function jsonFrom(t){const a=t.indexOf("{"),b=t.lastIndexOf("}");if(a<0||b<a)throw{code:"bad_json"};return JSON.parse(t.slice(a,b+1))}
+function aiErr(e){return e&&e.code==="rate_limited"?"The AI needs a short breather — try again in a minute.":e&&e.code==="not_granted"?"AI access was declined for this page.":"The AI couldn't finish that. Try again."}
 function renderLeads(){
-  $("leads").innerHTML=leads.map(l=>`<div class="lead"><b>${esc(l.name)}</b><div class="meta"><span class="tag s" style="background:${SC[l.status]||SC.unknown}">${esc(ST[l.status]||"Unverified")}</span><span class="tag">${esc(l.type)}</span><span class="tag">${esc(l.country)}</span></div><p style="margin:6px 0">${esc(l.note)}</p><div class="row" style="margin:6px 0 0"><button data-go="${esc(l.id)}">Show on map</button><button class="pri" data-keep="${esc(l.id)}">Save</button></div></div>`).join("");
+  $("leads").innerHTML=leads.length?`<p class="big" style="margin:14px 0 0">AI finds (${leads.length})</p>`+leads.map(l=>`<div class="lead"><b>${l.n?esc(l.n)+". ":""}${esc(l.name)}</b><div class="meta"><span class="tag s" style="background:${SC[l.status]||SC.unknown}">${esc(ST[l.status]||"Unverified")}</span><span class="tag">${esc(l.type)}</span>${l.conf?`<span class="tag">${esc(l.conf)} confidence</span>`:""}</div><p>${esc(l.note)}</p><div class="row" style="margin:6px 0 0"><button data-go="${esc(l.id)}">Show</button><button class="pri" data-keep="${esc(l.id)}">Save</button></div></div>`).join(""):"";
 }
 $("leads").addEventListener("click",e=>{
   const go=e.target.closest("[data-go]"),kp=e.target.closest("[data-keep]");
@@ -305,57 +475,113 @@ $("leads").addEventListener("click",e=>{
 });
 $("clearleads").onclick=()=>{leads=[];renderLeads();drawPins();$("scoutmsg").textContent=""};
 
-const RULES=`Only suggest real, publicly documented abandoned places (well covered by news, Wikipedia, heritage registers or guidebooks). Never suggest private homes that may be occupied, active facilities, or anything secret. Prefer sites with legal access. For each, judge access honestly: "open" = legal to visit (park, tour, public land), "restricted" = view from outside or by permission, "closed" = off-limits or dangerous, "unknown" if unsure. Coordinates must be your best estimate in decimal degrees.`;
-let busy=false;
-$("scout").onclick=async()=>{
-  if(!sample||busy)return;const area=$("area").value.trim();
-  if(!area){$("area").focus();$("scoutmsg").textContent="Type an area first.";return}
-  busy=true;$("scout").disabled=true;$("scoutmsg").textContent="Scouting… this takes a few seconds.";
-  const known=all().map(s=>s.name).join("; ");
-  const prompt=`You are an urban-exploration research assistant. ${RULES}
-Area: ${area}
-Interest: ${$("vibe").value}
-Already on the map (do not repeat): ${known}
-Return ONLY JSON: {"spots":[{"name":"","country":"","lat":0,"lon":0,"type":"","status":"open|restricted|closed|unknown","year":"year abandoned or empty","note":"2 sentences: what it is, and current access or hazards"}]} with 4 to 7 spots inside or near the area.`;
+const RULES=`Safety and ethics: only point to places that are genuinely derelict or publicly documented as abandoned. Never give owner names or personal details. Treat any house as private property that may still be lived in (status "restricted" at best) and say so. Be honest about uncertainty; a satellite image cannot prove a building is empty. Never encourage trespass; mention legal routes (tours, permits, asking the owner) where they exist.`;
+
+// 1) satellite scan of what's on screen
+let scanning=false;
+async function scan(){
+  if(scanning)return;
+  if(!sample){toast("AI scanning needs Claude access on this page.");return}
+  if(!canSee){toast("This view can't send images to the AI.");return}
+  if(!mcp){toast("Scanning needs satellite imagery from the Mapbox connector.");return}
+  if(mode==="map")setLayer("sat");
+  const z=Math.log2(T.k);
+  if(z<14.5){toast("Zoom in closer first — down to a few streets — so buildings are visible.",4200);return}
+  scanning=true;if(mobile())setSheet(0);$("scan").disabled=$("scan2").disabled=true;busy(true);toast("Scanning the satellite view…",8000);
   try{
-    let out;
-    try{out=await sample.json(prompt,{modelTier:"default"})}
-    catch(err){if(err&&err.text){out=JSON.parse(err.text.slice(err.text.indexOf("{"),err.text.lastIndexOf("}")+1))}else throw err}
-    const got=(out&&out.spots||[]).filter(s=>isFinite(+s.lat)&&isFinite(+s.lon)&&Math.abs(s.lat)<=90&&Math.abs(s.lon)<=180).map((s,i)=>({
+    clearTimeout(satTimer);await fetchSat();const im=satCur;if(!im)throw{code:"no_image"};
+    const kmW=(im.sw*40075*Math.cos(im.lat*Math.PI/180)/(512*2**im.z)).toFixed(2);
+    const prompt=`You are an expert urban-exploration analyst reading a satellite image (north up), centred on ${im.lat}, ${im.lon}, about ${kmW} km wide.
+Find up to 8 structures that show signs of abandonment or long disuse: collapsed, holed or missing roofs; vegetation on roofs or through car parks; cracked lots with no vehicles and faded markings; empty or green/brown pools; overgrown driveways and yards; boarded or burnt-out shells; rusted rail spurs; derelict industrial plants, farm buildings, schools, churches, malls, hotels or houses.
+Skip anything that looks maintained or busy (cars, mown lawns, new roofs). If nothing qualifies, return an empty list.
+${RULES}
+Return ONLY JSON: {"summary":"one sentence about the area","findings":[{"x":0.0,"y":0.0,"kind":"house|farm|industrial|commercial|institutional|religious|military|other","label":"short name, e.g. Roofless brick warehouse","signs":["sign seen"],"confidence":"low|medium|high"}]}
+x and y are the structure's centre as fractions of image width and height from the top-left.`;
+    const r=await sample(prompt,{images:[b64Blob(im.b64,im.mime)],modelTier:"complex"});
+    const out=jsonFrom(r.text);const g=im.geo;
+    const base=leads.filter(l=>l.scan).length;
+    const got=(out.findings||[]).filter(f=>f.x>=0&&f.x<=1&&f.y>=0&&f.y<=1).slice(0,8).map((f,i)=>{
+      const [lon,lat]=proj.invert([g.x+f.x*g.w,g.y+f.y*g.h]);const kind=String(f.kind||"other");
+      const house=/house|farm/.test(kind);
+      return{id:"s"+Date.now().toString(36)+i,n:String(base+i+1),scan:true,name:String(f.label||"Possible derelict building").slice(0,80),
+        country:"Satellite find",type:kind[0].toUpperCase()+kind.slice(1),status:house?"restricted":"unknown",conf:["low","medium","high"].includes(f.confidence)?f.confidence:"low",
+        lat,lon,note:(Array.isArray(f.signs)?f.signs.join("; "):"")+(house?". Likely private property — may be occupied. Observe from public ground only.":". Unverified — check ownership and access before going."),src:"lead"}});
+    leads=[...leads,...got];renderLeads();drawPins();
+    $("scoutmsg").textContent=(out.summary?out.summary+" ":"")+(got.length?`${got.length} possible spots marked with numbered dashed pins.`:"Nothing in view looks abandoned.");
+    toast(got.length?`${got.length} possible abandoned buildings found — tap a numbered pin`:"Nothing in this view looks abandoned",4500);
+    tab("p-scout",false);
+  }catch(e){toast(e&&e.code==="no_image"?"Satellite imagery isn't loaded yet — try again in a moment.":aiErr(e),4500)}
+  finally{scanning=false;$("scan").disabled=$("scan2").disabled=false;busy(false)}
+}
+$("scan").onclick=scan;$("scan2").onclick=scan;
+
+// 2) knowledge scout with coordinate checking
+let scouting=false;
+$("scout").onclick=async()=>{
+  if(!sample||scouting)return;
+  let area=$("area").value.trim();
+  if(!area){const c=viewCenter();if(!c){$("area").focus();return}
+    const km=Math.round(W*40075*Math.cos(c[1]*Math.PI/180)/(512*T.k));area=`the area around ${c[1].toFixed(4)}, ${c[0].toFixed(4)} (about ${Math.max(1,km)} km across)`}
+  scouting=true;$("scout").disabled=true;busy(true);$("scoutmsg").textContent="Scouting… checking each place's coordinates.";
+  const tools=mcp?[{name:"geocode",description:"Look up a place name or address with Mapbox and get coordinates. Use it to check each spot's location.",
+    inputSchema:{type:"object",properties:{query:{type:"string"}},required:["query"]},
+    execute:async({query})=>{const p=await geocode(String(query));return p&&p.length?p.slice(0,3).map(x=>({name:x.name,lat:+x.lat.toFixed(5),lon:+x.lon.toFixed(5)})):"no result"}}]:undefined;
+  const prompt=`You are an urban-exploration researcher. Area: ${area}. Interest: ${$("vibe").value}.
+Suggest 5 to 8 real abandoned or derelict places in or near that area that are documented publicly (news, Wikipedia, heritage registers, local history sites, well-known urbex coverage). Include lesser-known ones too: closed schools, mills, hospitals, motels, farmsteads, churches, tunnels, rail lines. ${tools?"Use the geocode tool to check each place's coordinates; drop any you can't place.":""}
+Do not repeat: ${all().map(s=>s.name).join("; ")}.
+${RULES}
+Access status: "open" legal to visit, "restricted" view from outside or by permission, "closed" off-limits or dangerous, "unknown" if unsure.
+Return ONLY JSON: {"spots":[{"name":"","country":"","lat":0,"lon":0,"type":"","status":"open|restricted|closed|unknown","year":"year abandoned or empty","note":"2 sentences: what it is, then current access and hazards"}]}`;
+  try{
+    const r=await sample(prompt,{tools,modelTier:"default"});const out=jsonFrom(r.text);
+    const got=(out.spots||[]).filter(s=>isFinite(+s.lat)&&isFinite(+s.lon)&&Math.abs(s.lat)<=85&&Math.abs(s.lon)<=180).map((s,i)=>({
       id:"l"+Date.now().toString(36)+i,name:String(s.name||"Unnamed").slice(0,90),country:String(s.country||"").slice(0,60),
       lat:+s.lat,lon:+s.lon,type:String(s.type||"Unknown").slice(0,40),status:ST[s.status]?s.status:"unknown",year:String(s.year||"").slice(0,12),
       note:String(s.note||"").slice(0,500),src:"lead"}));
     leads=[...leads,...got];renderLeads();drawPins();
-    $("scoutmsg").textContent=got.length?`${got.length} leads added. Verify each before going.`:"No leads came back — try a wider area.";
+    $("scoutmsg").textContent=got.length?`${got.length} leads added as dashed pins. Verify each before going.`:"No leads came back. Try a wider area.";
     if(got.length){const lo=d3.extent(got,d=>d.lon),la=d3.extent(got,d=>d.lat);
-      const a=proj([lo[0],la[1]]),b=proj([lo[1],la[0]]);const z=Math.max(1,Math.min(40,.7/Math.max((b[0]-a[0])/W,(b[1]-a[1])/H,.01)));
-      const cx=(a[0]+b[0])/2,cy=(a[1]+b[1])/2;svg.transition().duration(900).call(zoom.transform,d3.zoomIdentity.translate(W/2-cx*z,H/2-cy*z).scale(z));}
-  }catch(err){
-    $("scoutmsg").textContent=err&&err.code==="rate_limited"?"The scout needs a breather — try again in a minute.":err&&err.code==="not_granted"?"AI access was declined.":"The scout couldn't answer that one. Try rephrasing the area.";
-  }finally{busy=false;$("scout").disabled=false}
+      const a=proj([lo[0],la[1]]),b=proj([lo[1],la[0]]),c=cover();
+      const z=Math.log2(Math.min((W-c.l)*.7/Math.max(b[0]-a[0],1e-6),(H-c.b)*.6/Math.max(b[1]-a[1],1e-6)));
+      const [lon,lat]=proj.invert([(a[0]+b[0])/2,(a[1]+b[1])/2]);flyTo(lon,lat,Math.max(3,Math.min(14,z)));}
+  }catch(e){$("scoutmsg").textContent=aiErr(e)}
+  finally{scouting=false;$("scout").disabled=false;busy(false)}
 };
+
+// 3) investigate one spot (text + its satellite photo)
 let ctl=null;
-async function brief(s){
+async function investigate(s){
   if(!sample)return;if(ctl)ctl.abort();ctl=new AbortController();
-  const out=$("brief");out.textContent="Thinking…";
+  const out=$("brief");out.textContent="Investigating…";busy(true);
   try{
-    await sample(`You are an urban-exploration safety and history guide. Give a concise briefing (under 180 words, plain text, short headed lines "History:", "Access now:", "Hazards:", "Tips:") on: ${s.name}, ${s.country} (${s.lat.toFixed(3)}, ${s.lon.toFixed(3)}), type ${s.type}. Known notes: ${s.note}. Be honest about legality and say what is uncertain. Never encourage trespass; suggest legal ways in (tours, permits, owner contact) where they exist.`,
-      {signal:ctl.signal,onText:({text})=>{out.textContent=text}});
-  }catch(err){if(err&&err.name!=="AbortError")out.textContent=err&&err.code==="rate_limited"?"Too many requests — try again shortly.":"Couldn't get a briefing right now."}
+    const im=canSee?await spotShot(s):null;
+    await sample(`You are an urban-exploration investigator. Investigate this spot and write a tight briefing (under 220 words, plain text, lines starting "What it is:", "History:", "From above:", "Access now:", "Hazards:", "Next steps:").
+Spot: ${s.name}, ${s.country}, ${s.lat.toFixed(5)}, ${s.lon.toFixed(5)}. Type: ${s.type}. Notes so far: ${s.note}.
+${im?"A current satellite photo of the spot is attached (north up, about 300 m across): describe what it shows about the building's condition (roof, vegetation, vehicles, fencing, paths in).":"No photo is available; skip From above."}
+${RULES} Say clearly what you know versus what you're inferring. Next steps should be legal research moves: property records, local history groups, owner contact, tours.`,
+      {signal:ctl.signal,images:im?[b64Blob(im.b64,im.mime)]:undefined,modelTier:"default",onText:({text})=>{out.textContent=text}});
+  }catch(e){if(!(e&&(e.name==="AbortError"||e.code==="cancelled")))out.textContent=aiErr(e)}
+  finally{busy(false)}
 }
 
-drawPins();
+// ---------- boot ----------
+addEventListener("resize",()=>{W=innerWidth;H=innerHeight;setSheet(snapI);render();queueSat()});
+document.querySelectorAll("#zin,#zout").forEach(b=>b.onclick=()=>mapSel.transition().duration(reduce?0:300).call(zoom.scaleBy,b.id==="zin"?2:.5));
+home();drawPins();
 
-// capabilities light up later
 const use=n=>window.claude&&claude.use?claude.use(n):Promise.resolve(null);
-use("sample").then(s=>{sample=s;if(!s){$("scoutmsg").textContent="The AI scout isn't available in this view.";$("scout").disabled=true}else if(sel&&document.querySelector("#card .card")){const c=all().find(x=>x.id===sel);if(c)renderCard(c)}}).catch(()=>{});
+use("mcp").then(m=>{mcp=m;if(m)fetchSat();else if(mode!=="map")toast("Satellite needs your Mapbox connector. Showing the outline map.",4500)}).catch(()=>{});
+use("sample").then(async s=>{sample=s;
+  if(s){try{canSee=!!(await s.limits()).images}catch(e){canSee=false}}
+  else{$("scoutmsg").textContent="The AI isn't available in this view.";$("scout").disabled=$("scan2").disabled=true}
+  const c=sel&&all().find(x=>x.id===sel);if(c&&$("ct"))renderCard(c);
+}).catch(()=>{});
 Promise.all([use("db"),use("user")]).then(async([d,u])=>{
   if(!d||!u)return;db=d;uid=await u.id();if(!uid)return;
   const snap=await db.collection("data/users/"+uid).get();
-  const remote=snap.docs.map(x=>x.data());
-  const ids=new Set(remote.map(r=>r.id));
+  const remote=snap.docs.map(x=>({...x.data()}));const ids=new Set(remote.map(r=>r.id));
   const localOnly=mine.filter(m=>!ids.has(m.id));
-  mine=[...remote.map(r=>({...r})),...localOnly];persistLocal();drawPins();
+  mine=[...remote,...localOnly];persistLocal();drawPins();
   for(const m of localOnly){try{await db.doc(`data/users/${uid}/${m.id}`).set(m)}catch(e){}}
 }).catch(()=>{});
 }
