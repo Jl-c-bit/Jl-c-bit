@@ -94,6 +94,12 @@ input int             InpNewsMinsAfter      = 30;      // Minutes after news: no
 input bool            InpCloseBeforeNews    = true;    // Close open trade inside the news window
 input bool            InpFIFOMode           = true;    // FIFO: always close oldest position first (US brokers)
 
+input group "=== Trade randomization ==="
+input bool            InpRandomize          = true;    // Randomize entry and exit times slightly
+input int             InpEntryJitterMins    = 4;       // Entry delay: random 0..N minutes after the hour
+input int             InpExitJitterMins     = 5;       // Exit time: random -N..+N minutes around holding time
+input double          InpLotJitterPct       = 0;       // Lot size: random reduction of 0..N % (never larger than risk allows)
+
 input group "=== Misc ==="
 input ulong           InpMagic              = 4410227; // Magic number
 input int             InpSlippagePoints     = 20;      // Max slippage (points)
@@ -108,6 +114,7 @@ struct Slot
    double tstat;
    double hitRate;
    int    samples;
+   int    delayMins;   // today's random entry delay (0 when randomization is off)
   };
 Slot     slots[];
 datetime learnedDay = 0;
@@ -411,6 +418,8 @@ void LearnPatterns()
       int k = ArraySize(slots);
       ArrayResize(slots, k + 1);
       slots[k] = cand[i];
+      // new random delay every day, so entries don't land on the same minute
+      slots[k].delayMins = (InpRandomize && InpEntryJitterMins > 0) ? MathRand() % (InpEntryJitterMins + 1) : 0;
      }
 
    string s = "";
@@ -510,6 +519,17 @@ void Enter(const Slot &s)
    double lots = LotsForRisk(type, entry, sl, riskMoney);
    if(lots <= 0) { Print("Skipped: lot size below broker minimum for allowed risk."); return; }
 
+   // optional lot jitter: only ever shrinks the size, so risk never goes up
+   if(InpRandomize && InpLotJitterPct > 0)
+     {
+      double step = SymbolInfoDouble(_Symbol, SYMBOL_VOLUME_STEP);
+      double vmin = SymbolInfoDouble(_Symbol, SYMBOL_VOLUME_MIN);
+      double cut  = (MathRand() / 32767.0) * InpLotJitterPct / 100.0;
+      double jl   = MathFloor(lots * (1.0 - cut) / step) * step;
+      int volDigits = (step >= 1.0) ? 0 : (step >= 0.1 ? 1 : 2);
+      if(jl >= vmin) lots = NormalizeDouble(jl, volDigits);
+     }
+
    string cmt = StringFormat("HE %02dGMT", s.hourGMT);
    bool ok = (s.dir > 0) ? trade.Buy(lots, _Symbol, entry, sl, tp, cmt)
                          : trade.Sell(lots, _Symbol, entry, sl, tp, cmt);
@@ -518,6 +538,16 @@ void Enter(const Slot &s)
                   s.dir > 0 ? "BUY" : "SELL", lots, entry, sl, s.hourGMT, riskMoney);
    else
       PrintFormat("Order failed: %d %s", trade.ResultRetcode(), trade.ResultRetcodeDescription());
+  }
+
+// Random exit shift for one position, derived from its ticket so it stays
+// the same after a terminal restart.
+int ExitJitterSecs(const ulong ticket)
+  {
+   if(!InpRandomize || InpExitJitterMins <= 0) return 0;
+   ulong span = (ulong)(2 * InpExitJitterMins + 1);
+   int r = (int)((ticket * 2654435761) % span);
+   return (r - InpExitJitterMins) * 60;
   }
 
 // Time exit: close after the holding time, and always before the cut-off hour.
@@ -534,7 +564,7 @@ void TimeExits()
       ulong t = PositionGetTicket(i);
       if(t == 0 || !IsMine()) continue;
       datetime opened = (datetime)PositionGetInteger(POSITION_TIME);
-      if(now >= opened + InpHoldHours * 3600 - 60 || cutoff || weekend)
+      if(now >= opened + InpHoldHours * 3600 - 60 + ExitJitterSecs(t) || cutoff || weekend)
         {
          if(InpFIFOMode) { CloseAll(cutoff ? "Daily cut-off (no overnight)" : "Holding time over"); return; }
          trade.PositionClose(t);
@@ -550,8 +580,8 @@ void UpdatePanel(const string state)
    if(!InpShowPanel) return;
    string sched = "";
    for(int i = 0; i < ArraySize(slots); i++)
-      sched += StringFormat("\n  %02d:00 GMT  %s  avg %.0f pts  t=%.1f  hit %.0f%%",
-                            slots[i].hourGMT, slots[i].dir > 0 ? "BUY " : "SELL",
+      sched += StringFormat("\n  %02d:%02d GMT  %s  avg %.0f pts  t=%.1f  hit %.0f%%",
+                            slots[i].hourGMT, slots[i].delayMins, slots[i].dir > 0 ? "BUY " : "SELL",
                             slots[i].meanPts, slots[i].tstat, slots[i].hitRate * 100);
    if(sched == "") sched = "\n  (no hour passed the filters today)";
    double eq = AccountInfoDouble(ACCOUNT_EQUITY);
@@ -599,7 +629,8 @@ void Run()
    string state = "Waiting for next slot";
    for(int i = 0; i < ArraySize(slots); i++)
      {
-      if(g.hour != slots[i].hourGMT || g.min >= InpEntryWindowMins) continue;
+      if(g.hour != slots[i].hourGMT || g.min < slots[i].delayMins ||
+         g.min >= slots[i].delayMins + InpEntryWindowMins) continue;
       long key = (long)(gmt / 86400) * 100 + slots[i].hourGMT;
       if(key == lastSlotKey) break;
 
@@ -619,9 +650,12 @@ void Run()
 int OnInit()
   {
    if(InpHoldHours < 1 || InpHoldHours > 6 || InpLookbackDays < 60 ||
-      RiskPct() <= 0 || RiskPct() > 2.0 || InpDailyLossPct <= 0 || InpMaxDrawdownPct <= 0)
+      RiskPct() <= 0 || RiskPct() > 2.0 || InpDailyLossPct <= 0 || InpMaxDrawdownPct <= 0 ||
+      InpEntryJitterMins < 0 || InpEntryJitterMins + InpEntryWindowMins > 30 ||
+      InpExitJitterMins < 0 || InpExitJitterMins > 20 || InpLotJitterPct < 0 || InpLotJitterPct > 30)
      {
-      Print("Invalid inputs: hold 1-6h, lookback >= 60 days, risk 0-2%, loss limits > 0.");
+      Print("Invalid inputs: hold 1-6h, lookback >= 60 days, risk 0-2%, loss limits > 0, "
+            "entry jitter + window <= 30 min, exit jitter 0-20 min, lot jitter 0-30%.");
       return INIT_PARAMETERS_INCORRECT;
      }
    if(MQLInfoInteger(MQL_TESTER) && InpGMTMode == GMT_AUTO)
@@ -642,6 +676,8 @@ int OnInit()
    trade.SetExpertMagicNumber(InpMagic);
    trade.SetDeviationInPoints(InpSlippagePoints);
    trade.SetTypeFillingBySymbol(_Symbol);
+
+   MathSrand((int)(GetTickCount() ^ (uint)AccountInfoInteger(ACCOUNT_LOGIN)));
 
    hATR = iATR(_Symbol, PERIOD_H1, InpATRPeriod);
    if(hATR == INVALID_HANDLE) { Print("Failed to create ATR."); return INIT_FAILED; }

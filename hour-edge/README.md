@@ -41,6 +41,7 @@ stop if the queue stops showing up.
 | News filter | Skips high-impact news for **both** currencies (USD and JPY) and closes open trades |
 | Broker time | Measures the GMT offset automatically when live. For backtests, enter the manual winter/summer offsets. |
 | FIFO mode | Always closes the oldest position first, as US brokers require |
+| Trade randomization | On by default. Entry happens 0–4 random minutes after the hour, with a new delay each day. Exit moves randomly by up to ±5 minutes. An optional lot jitter only ever makes the size *smaller*. The no-overnight cut-off and the risk limits always come first. |
 | Spread filter, daily trade cap | 20 points max spread, 3 trades a day by default |
 
 ## Install
