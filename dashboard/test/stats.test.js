@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { summarizeCharges, DAYS } from "../stats.js";
+import { summarizeCharges, currencyDecimals, DAYS } from "../stats.js";
 
 const NOW = Date.parse("2026-10-12T12:00:00Z");
 const daysAgo = (n) => Math.floor((NOW - n * 864e5) / 1000);
@@ -56,10 +56,16 @@ test("reports the main currency only", () => {
   assert.deepEqual(s.otherCurrencies, ["aud"]);
 });
 
-test("never exposes names, emails or card details", () => {
-  const out = JSON.stringify(summarizeCharges([charge({ description: "Gale Pack" })], NOW));
-  for (const secret of ["Secret Name", "a@example.com", "4242", "fp1"]) assert.ok(!out.includes(secret), secret);
-  assert.match(out, /Gale Pack/);
+test("never exposes names, emails, card details or descriptions", () => {
+  const out = JSON.stringify(summarizeCharges([charge({ description: "Order for Jane Doe jane@example.com" })], NOW));
+  for (const secret of ["Secret Name", "a@example.com", "4242", "fp1", "Jane Doe", "jane@example.com"]) assert.ok(!out.includes(secret), secret);
+});
+
+test("reports how many decimals the currency's amounts have", () => {
+  assert.equal(summarizeCharges([charge()], NOW).decimals, 2);
+  assert.equal(summarizeCharges([charge({ currency: "jpy" })], NOW).decimals, 0);
+  assert.equal(currencyDecimals("kwd"), 3);
+  assert.equal(currencyDecimals("aud"), 2);
 });
 
 test("no sales", () => {

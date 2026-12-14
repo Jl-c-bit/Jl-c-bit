@@ -2,10 +2,17 @@
 // Turns a list of Stripe charges into the numbers the dashboard shows.
 //
 // Used by the /dashboard/api/stats function. The output is public, so it holds
-// only totals, dates, amounts and countries: never names, emails or card details.
+// only totals, dates, amounts and countries: never names, emails, card details or
+// charge descriptions (those are free text and can contain personal details).
 // -----------------------------------------------------------------------------
 export const DAYS = 90;
 const DAY_MS = 864e5;
+
+// Stripe amounts are in the currency's smallest unit; most have 2 decimals, these don't.
+// https://docs.stripe.com/currencies#zero-decimal
+const ZERO_DECIMAL = new Set(["bif", "clp", "djf", "gnf", "jpy", "kmf", "krw", "mga", "pyg", "rwf", "ugx", "vnd", "vuv", "xaf", "xof", "xpf"]);
+const THREE_DECIMAL = new Set(["bhd", "jod", "kwd", "omr", "tnd"]);
+export const currencyDecimals = (c) => (ZERO_DECIMAL.has(c) ? 0 : THREE_DECIMAL.has(c) ? 3 : 2);
 
 const dayKey = (ms) => new Date(ms).toISOString().slice(0, 10);
 
@@ -48,6 +55,7 @@ export function summarizeCharges(charges, now = Date.now()) {
   const first = sales.length ? sales[sales.length - 1].created * 1000 : null;
   return {
     currency,
+    decimals: currencyDecimals(currency),
     revenue,
     orders: sales.length,
     last30, prev30, orders30, prevOrders30,
@@ -61,7 +69,6 @@ export function summarizeCharges(charges, now = Date.now()) {
       amount: net(c),
       created: c.created * 1000,
       country: c.billing_details?.address?.country || c.payment_method_details?.card?.country || null,
-      item: (c.description || "").slice(0, 60) || null,
     })),
     otherCurrencies: Object.keys(byCurrency).filter((k) => k !== currency),
   };

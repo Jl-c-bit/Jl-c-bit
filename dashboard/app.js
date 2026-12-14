@@ -86,11 +86,12 @@
   chart.addEventListener("mousemove", (e) => {
     const data = daily.slice(-range), r = chart.getBoundingClientRect();
     const i = Math.round(((e.clientX - r.left) / r.width) * (data.length - 1));
-    const d = new Date(); d.setDate(d.getDate() - (data.length - 1 - i));
+    // Real data is bucketed by UTC day, so label it with the server's dates, not the local clock.
+    const d = dayLabels ? new Date(dayLabels.slice(-range)[i] + "T00:00:00Z") : new Date(Date.now() - (data.length - 1 - i) * 864e5);
     const hx = 8 + (i * 584) / (data.length - 1);
     const h = $("#hover"); h.setAttribute("x1", hx); h.setAttribute("x2", hx); h.setAttribute("visibility", "visible");
     tip.hidden = false;
-    tip.textContent = `${d.toLocaleDateString("en-US", { month: "short", day: "numeric" })} · ${fmt$(data[i])}`;
+    tip.textContent = `${d.toLocaleDateString("en-US", { month: "short", day: "numeric", ...(dayLabels && { timeZone: "UTC" }) })} · ${fmt$(data[i])}`;
     const cr = chart.parentElement.getBoundingClientRect();
     tip.style.left = Math.min(e.clientX - cr.left + 10, cr.width - 130) + "px";
     tip.style.top = r.top - cr.top + 8 + "px";
@@ -258,7 +259,7 @@
   setInterval(think, 14000);
 
   // ---- Real sales from Stripe
-  let real = null;
+  let real = null, dayLabels = null;
   const country = (code) => { try { return new Intl.DisplayNames(["en"], { type: "region" }).of(code); } catch { return code; } };
   const change = (now, before, unit) => {
     if (!before) return now ? [`new this month`, false] : ["no sales yet", false];
@@ -270,7 +271,7 @@
     const firstLoad = !real;
     real = data;
     currency = data.currency.toUpperCase();
-    const major = (n) => n / 100; // Stripe amounts are in cents
+    const major = (n) => n / 10 ** (data.decimals ?? 2); // Stripe amounts are in the smallest unit
     Object.assign(state, {
       revenue: major(data.revenue), mrr: major(data.last30), orders: data.orders30,
       avg: major(data.averageOrder), customers: data.customers,
@@ -279,28 +280,29 @@
     const [revD, revBad] = change(data.last30, data.prev30);
     const [ordD, ordBad] = change(data.orders30, data.prevOrders30);
     KPI_DEF = [
-      ["revenue", "Total revenue", (v) => fmt$(v), `${data.orders.toLocaleString()} orders all time`],
+      ["revenue", "Total revenue", (v) => fmt$(v), data.truncated ? `latest ${data.orders.toLocaleString()} orders only` : `${data.orders.toLocaleString()} orders all time`],
       ["mrr", "Revenue (30d)", (v) => fmt$(v), revD, revBad],
       ["orders", "Orders (30d)", (v) => v.toLocaleString(), ordD, ordBad],
-      ["avg", "Average order", (v) => fmt$(v), "all time"],
+      ["avg", "Average order", (v) => fmt$(v), data.truncated ? "latest orders" : "all time"],
       ["customers", "Customers", (v) => v.toLocaleString(), "unique buyers"],
       ["days", "Days selling", (v) => v, data.firstSale ? `first sale ${data.firstSale}` : "no sales yet"],
     ];
     daily = data.daily.map((d) => major(d.amount));
+    dayLabels = data.daily.map((d) => d.day);
     orders.length = 0;
     data.recent.forEach((o) => orders.push({
-      label: "#" + o.ref, name: o.item || "Payment", qty: 1, amount: major(o.amount),
+      label: "#" + o.ref, name: "Payment", qty: 1, amount: major(o.amount),
       place: o.country ? country(o.country) : "—", fresh: !firstLoad && !seen.has(o.ref),
     }));
     if (!orders.length) $("#orders").innerHTML = "";
     channels = data.countries.length
-      ? (() => { const t = data.countries.reduce((a, c) => a + c.amount, 0); return data.countries.map((c) => [country(c.code), Math.round((c.amount / t) * 100)]); })()
+      ? data.countries.map((c) => [country(c.code), Math.round((c.amount / data.revenue) * 100)]) // share of all sales, not just the top 6
       : [["No sales yet", 0]];
     $("#channels-title").textContent = "Sales by country";
-    const mode = data.livemode === false ? "test mode" : "live";
-    $("#src").textContent = `Stripe · ${mode}`;
+    const mode = data.livemode === true ? "live" : data.livemode === false ? "test mode" : null;
+    $("#src").textContent = mode ? `Stripe · ${mode}` : "Stripe";
     $("#src").classList.add("on");
-    $("#foot").textContent = `Sales from Stripe (${mode}), refreshed every 5 minutes${data.otherCurrencies.length ? `, ${currency} only` : ""} · agent activity is simulated`;
+    $("#foot").textContent = `Sales from Stripe${mode ? ` (${mode})` : ""}, refreshed every 5 minutes${data.otherCurrencies.length ? `, ${currency} only` : ""} · agent activity is simulated`;
     if (!firstLoad) data.recent.filter((o) => !seen.has(o.ref)).reverse().forEach((o) =>
       pushEvent({ agent: "ops", t: o.created, text: `New order #${o.ref}: ${fmt$(major(o.amount))}${o.country ? " from " + country(o.country) : ""}` }));
     renderKpis(firstLoad ? null : ["revenue", "mrr", "orders"]); renderChart(); renderOrders(); renderChannels();

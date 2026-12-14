@@ -7,6 +7,7 @@
 // restricted key (rk_live_...) with only "Charges: Read" for DASHBOARD_STRIPE_KEY.
 // Answers 503 when no key is set, and the dashboard falls back to demo data.
 // Responses are cached for 5 minutes so page views don't each call Stripe.
+// Reads at most the latest 5,000 charges; `truncated` says when there were more.
 // -----------------------------------------------------------------------------
 import Stripe from "stripe";
 import { summarizeCharges } from "../../../dashboard/stats.js";
@@ -17,7 +18,10 @@ const CACHE_MS = 5 * 60 * 1000;
 const json = (body, status = 200, cache = "no-store") =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": cache } });
 
-export function createHandler(getStripe, now = () => Date.now()) {
+/** true for a live key, false for a test key, null when the prefix doesn't say. */
+export const keyLivemode = (key) => (/^(sk|rk)_live_/.test(key) ? true : /^(sk|rk)_test_/.test(key) ? false : null);
+
+export function createHandler(getStripe, now = () => Date.now(), getLivemode = () => null) {
   let cached = null;
   return async function handler(request) {
     if (request.method !== "GET") return json({ error: "Not found" }, 404);
@@ -26,11 +30,14 @@ export function createHandler(getStripe, now = () => Date.now()) {
     if (cached && now() - cached.at < CACHE_MS) return json(cached.body, 200, "public, max-age=300");
     try {
       const charges = [];
+      let truncated = false;
       for await (const c of stripe.charges.list({ limit: 100 })) {
+        if (charges.length >= MAX_CHARGES) { truncated = true; break; }
         charges.push(c);
-        if (charges.length >= MAX_CHARGES) break;
       }
-      const body = { source: "stripe", livemode: charges[0]?.livemode ?? null, updated: now(), ...summarizeCharges(charges, now()) };
+      // An account with no charges can't tell us its mode, so the key decides first.
+      const livemode = getLivemode() ?? charges[0]?.livemode ?? null;
+      const body = { source: "stripe", livemode, truncated, updated: now(), ...summarizeCharges(charges, now()) };
       cached = { at: now(), body };
       return json(body, 200, "public, max-age=300");
     } catch (err) {
@@ -41,10 +48,11 @@ export function createHandler(getStripe, now = () => Date.now()) {
 }
 
 let client;
-export default createHandler(() => {
-  const key = (Netlify.env.get("DASHBOARD_STRIPE_KEY") || Netlify.env.get("STRIPE_SECRET_KEY"))?.trim();
-  if (!key) return null;
-  return (client ??= new Stripe(key));
-});
+const stripeKey = () => (Netlify.env.get("DASHBOARD_STRIPE_KEY") || Netlify.env.get("STRIPE_SECRET_KEY"))?.trim();
+export default createHandler(
+  () => { const key = stripeKey(); return key ? (client ??= new Stripe(key)) : null; },
+  undefined,
+  () => keyLivemode(stripeKey() || ""),
+);
 
 export const config = { path: "/dashboard/api/stats" };

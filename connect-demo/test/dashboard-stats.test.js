@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createHandler } from "../netlify/functions/dashboard-stats.mjs";
+import { createHandler, keyLivemode } from "../netlify/functions/dashboard-stats.mjs";
 
 const req = (method = "GET") => new Request("https://site.test/dashboard/api/stats", { method });
 const fakeStripe = (charges) => {
@@ -30,6 +30,22 @@ test("returns totals without customer details, and caches", async () => {
   assert.ok(!JSON.stringify(body).includes("x@example.com"));
   await handler(req());
   assert.equal(stripe.calls, 1);
+});
+
+test("the key decides live or test mode, even with no charges", async () => {
+  assert.equal(keyLivemode("rk_live_abc"), true);
+  assert.equal(keyLivemode("sk_test_abc"), false);
+  assert.equal(keyLivemode("whatever"), null);
+  const body = await (await createHandler(() => fakeStripe([]), undefined, () => false)(req())).json();
+  assert.equal(body.livemode, false);
+  assert.equal(body.truncated, false);
+});
+
+test("flags when there are more charges than it reads", async () => {
+  const many = Array.from({ length: 5001 }, (_, i) => ({ ...charge, id: "ch_" + i }));
+  const body = await (await createHandler(() => fakeStripe(many))(req())).json();
+  assert.equal(body.truncated, true);
+  assert.equal(body.orders, 5000);
 });
 
 test("502 when Stripe fails", async () => {
