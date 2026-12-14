@@ -46,6 +46,10 @@ jobs:
         working-directory: shop
         run: npm test
 
+      - name: Test Stormnettle dashboard
+        working-directory: dashboard
+        run: npm test
+
       - name: Test ListingRadar (Telegram alert bot)
         working-directory: alert-bot
         run: npm test
