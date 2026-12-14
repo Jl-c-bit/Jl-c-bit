@@ -1,3 +1,4 @@
+import process from "node:process";
 import type { Config, Context } from "@netlify/functions";
 import { getStore } from "@netlify/blobs";
 import Anthropic from "@anthropic-ai/sdk";
@@ -227,9 +228,13 @@ export default async (req: Request, context: Context) => {
   const put = (v: unknown) => store.setJSON(job.id, { ...(v as object), at: Date.now() });
   await put({ status: "running" });
   try {
-    if (!Netlify.env.get("ANTHROPIC_API_KEY") && !Netlify.env.get("ANTHROPIC_BASE_URL"))
-      throw new Error("AI isn't switched on for this site yet (Netlify AI Gateway not active).");
-    const client = new Anthropic();
+    const env = (k: string) => Netlify.env.get(k) || process.env[k] || "";
+    let client: Anthropic;
+    if (env("ANTHROPIC_API_KEY") || env("ANTHROPIC_BASE_URL")) client = new Anthropic();
+    else if (env("NETLIFY_AI_GATEWAY_KEY") && env("NETLIFY_AI_GATEWAY_URL"))
+      client = new Anthropic({ apiKey: env("NETLIFY_AI_GATEWAY_KEY"), baseURL: env("NETLIFY_AI_GATEWAY_URL").replace(/\/$/, "") + "/anthropic" });
+    else
+      throw new Error("AI isn't switched on for this site yet: Netlify AI Gateway isn't active on this project. In Netlify, check Team settings → Billing (AI Gateway needs a credit-based plan) and that AI features aren't disabled, then redeploy.");
     const result =
       job.kind === "scout" ? await scout(client, job.payload) :
       job.kind === "scan" ? await scan(client, job.payload) :
