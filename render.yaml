@@ -1,8 +1,9 @@
 # Render Blueprint for Afterhours (render.com → New → Blueprint → pick this repo).
-# Creates the web service and a Postgres database and wires them together.
-# You'll be asked for MOD_PASSWORD (12+ characters) and the legal-page details
-# (OPERATOR_NAME, CONTACT_EMAIL, LEGAL_EFFECTIVE_DATE) during setup.
-# Runs in Singapore, Render's closest region to Australia; HOSTING_REGION matches.
+# Creates the web service. The database is a free Neon Postgres in Sydney (Render's
+# free Postgres is deleted after 30 days), so DATABASE_URL is set by hand.
+# You'll be asked for DATABASE_URL, MOD_PASSWORD (12+ characters) and the legal-page
+# details (OPERATOR_NAME, CONTACT_EMAIL, LEGAL_EFFECTIVE_DATE) during setup.
+# The website runs in Singapore, Render's closest region to Australia.
 services:
   - type: web
     name: afterhours
@@ -18,10 +19,9 @@ services:
     startCommand: npm start
     healthCheckPath: /healthz
     envVars:
+      # Neon connection string (Sydney), including ?sslmode=require. Secret: set in Render.
       - key: DATABASE_URL
-        fromDatabase:
-          name: afterhours-db
-          property: connectionString
+        sync: false
       - key: MOD_PASSWORD
         sync: false
       - key: OPERATOR_NAME
@@ -33,7 +33,7 @@ services:
       - key: LEGAL_EFFECTIVE_DATE
         sync: false
       - key: HOSTING_REGION
-        value: Singapore
+        value: Singapore (website) and Sydney, Australia (database)
       # Change to "yoti", "connectid" or "yoti,connectid" once onboarded, and add the
       # YOTI_* / CONNECTID_* settings listed in afterhours/README.md as secret variables.
       # (PUBLIC_URL is picked up automatically from Render.)
@@ -45,10 +45,3 @@ services:
         generateValue: true
       - key: NODE_VERSION
         value: "22"
-
-databases:
-  - name: afterhours-db
-    plan: free
-    region: singapore
-    databaseName: afterhours
-    user: afterhours

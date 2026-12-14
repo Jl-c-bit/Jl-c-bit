@@ -199,12 +199,15 @@ address out for 15 minutes.
 Needs a host that supports WebSockets — **not** Netlify static/functions.
 
 **Easiest: Render Blueprint.** The repo root has a `render.yaml`. On render.com
-choose New → Blueprint → this repo. It creates the site and a Postgres
-database, links them, and asks you for `MOD_PASSWORD`.
+choose New → Blueprint → this repo. It creates the site and asks you for
+`DATABASE_URL`, `MOD_PASSWORD` and the legal-page details.
 
-Note: Render's *free* Postgres is deleted after 30 days. Either upgrade it
-(~$6/month) before then, or use a free database from Neon or Supabase and set
-`DATABASE_URL` to its connection string (include `?sslmode=require`).
+**Database: Neon (free, Sydney).** Render's free Postgres is deleted after
+30 days, so the database is a free [Neon](https://neon.tech) project in the
+**AWS Sydney (ap-southeast-2)** region. Copy its connection string (it ends in
+`?sslmode=require`) into `DATABASE_URL`; the tables are created on first start.
+When the site has real users, consider Neon's paid plan or a paid Render
+Postgres for backups and no cold starts.
 
 Railway and Fly.io also work: set the environment variables above, build
 `npm ci`, start `npm start`.
