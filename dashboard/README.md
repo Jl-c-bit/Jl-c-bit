@@ -25,7 +25,7 @@ The shop keeps using its own `STRIPE_SECRET_KEY`.
 - Refunds are subtracted, and failed or fully refunded charges are ignored.
 - If charges come in more than one currency, only the most common one is counted.
 - **Privacy:** the dashboard is public, so the endpoint returns only totals, dates, amounts,
-  countries and charge descriptions. It never returns names, emails or card details (see `test/stats.test.js`).
+  and countries. It never returns charge descriptions, names, emails or card details (see `test/stats.test.js`).
 - With no key set, or when the endpoint is unreachable (for example when you open `index.html` as
   a file), the page shows simulated demo sales and the badge says **Demo data**.
 

@@ -57,8 +57,11 @@ test("reports the main currency only", () => {
 });
 
 test("never exposes names, emails, card details or descriptions", () => {
-  const out = JSON.stringify(summarizeCharges([charge({ description: "Order for Jane Doe jane@example.com" })], NOW));
+  const summary = summarizeCharges([charge({ description: "Order for Jane Doe jane@example.com" }), charge({ description: "Gale Pack" })], NOW);
+  const out = JSON.stringify(summary);
   for (const secret of ["Secret Name", "a@example.com", "4242", "fp1", "Jane Doe", "jane@example.com"]) assert.ok(!out.includes(secret), secret);
+  assert.ok(!out.includes("Gale Pack"));
+  assert.deepEqual(summary.recent.map((sale) => sale.item), [null, null]);
 });
 
 test("reports how many decimals the currency's amounts have", () => {

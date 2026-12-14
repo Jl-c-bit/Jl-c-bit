@@ -69,6 +69,7 @@ export function summarizeCharges(charges, now = Date.now()) {
       amount: net(c),
       created: c.created * 1000,
       country: c.billing_details?.address?.country || c.payment_method_details?.card?.country || null,
+      item: null,
     })),
     otherCurrencies: Object.keys(byCurrency).filter((k) => k !== currency),
   };
