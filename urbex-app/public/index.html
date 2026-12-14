@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#141612">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Lost Places">
+<title>Lost Places Atlas</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="icon" href="/icon-192.png">
+<link href="https://cdn.jsdelivr.net/npm/mapbox-gl@3.35.3/dist/mapbox-gl.css" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo+Narrow:wght@600;700&family=Archivo:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div id="map"></div>
+<div id="busy"></div>
+
+<div id="top">
+  <form id="sform" role="search" autocomplete="off">
+    <svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+    <input id="q" type="search" placeholder="Search places or your pins" aria-label="Search" enterkeyhint="search">
+    <ul id="sres" hidden></ul>
+  </form>
+</div>
+
+<div id="ctl">
+  <button id="layer" aria-label="Change map style">Hybrid</button>
+  <button id="gps" aria-label="Show my location" title="My location"><svg class="i" viewBox="0 0 24 24"><path d="M3 11l18-8-8 18-2-8z"/></svg></button>
+  <button id="scan" aria-label="AI scan this view" title="AI scan this view"><svg class="i" viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
+  <button id="add" aria-pressed="false" aria-label="Drop a pin" title="Drop a pin"><svg class="i" viewBox="0 0 24 24"><path d="M12 22s7-6.5 7-12a7 7 0 0 0-14 0c0 5.5 7 12 7 12z"/><path d="M12 7v6M9 10h6"/></svg></button>
+</div>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<section id="sheet" aria-label="Explorer panel">
+  <button id="grab" aria-label="Resize panel"><i></i></button>
+  <p id="status"></p>
+  <div class="tabs" role="tablist">
+    <button role="tab" aria-selected="true" data-p="p-near">Nearby</button>
+    <button role="tab" aria-selected="false" data-p="p-ai">AI</button>
+    <button role="tab" aria-selected="false" data-p="p-spot">Details</button>
+  </div>
+
+  <div class="pane on" id="p-near">
+    <div class="chips" id="chips"></div>
+    <ul id="list"></ul>
+    <div class="row">
+      <button id="export" type="button">Export my pins</button>
+      <label class="btn" for="import">Import pins</label>
+      <input id="import" type="file" accept="application/json,.json" hidden>
+    </div>
+    <p class="note">OpenStreetMap places load automatically when you zoom in to town level. They're tagged by volunteers, so check each one.</p>
+  </div>
+
+  <div class="pane" id="p-ai">
+    <div class="how">
+      <div><b>Scan</b>Zoom right in on satellite, tap the purple eye. The AI checks the picture for collapsed roofs, overgrown lots and empty car parks.</div>
+      <div><b>Research</b>The AI searches news, planning records and history sites for abandoned places near you, then checks they're still standing.</div>
+    </div>
+    <button class="pri lead-btn" id="scan2">Scan what's on screen</button>
+    <label for="where">Where</label>
+    <select id="where">
+      <option value="gps">Around me (GPS)</option>
+      <option value="view">Around the map view</option>
+      <option value="text">A place I type</option>
+    </select>
+    <input id="area" placeholder="e.g. Gary, Indiana" hidden>
+    <label for="radius">Within</label>
+    <select id="radius"><option>10</option><option selected>25</option><option>50</option><option>100</option></select>
+    <label for="vibe">Looking for</label>
+    <select id="vibe">
+      <option>Anything abandoned</option><option>Houses and farmsteads</option><option>Factories, mills and power plants</option>
+      <option>Hospitals, asylums and schools</option><option>Churches</option><option>Theme parks, malls, hotels and motels</option>
+      <option>Military and Cold War sites</option><option>Tunnels, bridges and railways</option><option>Ghost towns</option><option>Legal to visit only</option>
+    </select>
+    <div class="row"><button class="pri" id="scout">Research this area</button><button id="clearleads">Clear AI pins</button></div>
+    <p id="aimsg" class="note" aria-live="polite"></p>
+    <div id="leads"></div>
+    <div class="warn">AI finds are leads, not permission. A satellite photo can't prove a building is empty, and houses may still be lived in. Never enter private property without the owner's consent.</div>
+  </div>
+
+  <div class="pane" id="p-spot"><div id="card"><p class="note">Tap a pin on the map or pick one from the list.</p></div></div>
+</section>
+
+<script src="https://cdn.jsdelivr.net/npm/mapbox-gl@3.35.3/dist/mapbox-gl.js"></script>
+<script src="/config.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>

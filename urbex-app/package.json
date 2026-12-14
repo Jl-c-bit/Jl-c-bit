@@ -1,0 +1,10 @@
+{
+  "name": "lost-places-atlas",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@anthropic-ai/sdk": "1.14.0",
+    "@netlify/blobs": "11.1.12",
+    "@netlify/functions": "6.1.2"
+  }
+}
