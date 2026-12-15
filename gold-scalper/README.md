@@ -28,6 +28,7 @@ a wave, and the risk guard is the lifeguard who pulls you out before you drown.
 | No grid, martingale or hedging | One position at a time, and every trade has a fixed SL and TP. |
 | News | Pauses trading for 15 minutes either side of high-impact USD news, and closes any open trade. |
 | Weekend holding | Closes everything on Friday at 20:00 server time. |
+| Daily rollover | Closes everything daily at 23:30 server time (4:30 PM New York on GMT+2/+3 servers), before the 5 PM ET rollover with its wide spreads, swaps and firm day reset. New trades stop 30 minutes before. |
 | Consistency rules | Stops for the day after +2%. Also stops after 6 trades or 3 losses in a row. |
 | "Tick scalping" flags | Leaves the SL alone for the first 120 seconds of each trade. |
 

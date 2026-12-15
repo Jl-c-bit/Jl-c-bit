@@ -77,6 +77,7 @@ input int             InpMaxSpreadPoints    = 40;      // Max spread in points
 input int             InpSessionStartHour   = 9;       // Trade from (server hour)
 input int             InpSessionEndHour     = 19;      // Trade until (server hour)
 input int             InpFridayCloseHour    = 20;      // Friday: close everything at (server hour, -1 = off)
+input string          InpDailyCloseTime     = "23:30"; // Daily: close everything at (SERVER time, "" = off). 23:30 = 4:30 PM New York on GMT+2/+3 servers
 input bool            InpNewsFilter         = true;    // Block trading around high-impact news
 input string          InpNewsCurrency       = "USD";   // News currency to watch
 input int             InpNewsMinsBefore     = 15;      // Minutes before news: no trading
@@ -276,8 +277,38 @@ void TodayStats(int &entries, int &lossStreak)
 //+------------------------------------------------------------------+
 //| Filters                                                           |
 //+------------------------------------------------------------------+
+// Daily close time as minutes after server midnight, or -1 when off.
+int DailyCloseMins()
+  {
+   if(InpDailyCloseTime == "") return -1;
+   string parts[];
+   if(StringSplit(InpDailyCloseTime, ':', parts) != 2) return -1;
+   int h = (int)StringToInteger(parts[0]);
+   int m = (int)StringToInteger(parts[1]);
+   if(h < 0 || h > 23 || m < 0 || m > 59) return -1;
+   return h * 60 + m;
+  }
+
+int ServerMinuteOfDay()
+  {
+   MqlDateTime dt;
+   TimeToStruct(TimeCurrent(), dt);
+   return dt.hour * 60 + dt.min;
+  }
+
+// True from the daily close time until server midnight: stay flat through
+// the 5 PM New York rollover (wide spreads, swaps, firm day reset).
+bool DailyCloseTime()
+  {
+   int c = DailyCloseMins();
+   return c >= 0 && ServerMinuteOfDay() >= c;
+  }
+
 bool InSession()
   {
+   int c = DailyCloseMins();
+   if(c >= 0 && ServerMinuteOfDay() >= c - 30)
+      return false;   // no new trades in the last 30 minutes before the daily close
    MqlDateTime dt;
    TimeToStruct(TimeCurrent(), dt);
    if(dt.day_of_week == 0 || dt.day_of_week == 6)
@@ -583,6 +614,13 @@ void Run()
       return;
      }
 
+   if(DailyCloseTime())
+     {
+      CloseAll("Daily close - flat before NY rollover");
+      UpdatePanel("Daily close - flat until server midnight");
+      return;
+     }
+
    bool news = NewsWindow();
    if(news && InpCloseBeforeNews)
       CloseAll("High-impact news window");
@@ -641,9 +679,10 @@ int OnInit()
       Print("Warning: SilverScalperProp is tuned for XAGUSD / SILVER. Current symbol: ", _Symbol);
 
    if(InpTrendFastEMA >= InpTrendSlowEMA || InpRiskPct <= 0 || InpRiskPct > 2.0 ||
-      InpDailyLossPct <= 0 || InpMaxDrawdownPct <= 0)
+      InpDailyLossPct <= 0 || InpMaxDrawdownPct <= 0 ||
+      (InpDailyCloseTime != "" && DailyCloseMins() < 0))
      {
-      Print("Invalid inputs: fast EMA must be < slow EMA, risk 0-2%, loss limits > 0.");
+      Print("Invalid inputs: fast EMA must be < slow EMA, risk 0-2%, loss limits > 0, daily close as HH:MM.");
       return INIT_PARAMETERS_INCORRECT;
      }
 
@@ -719,5 +758,7 @@ void OnTimer()
    CheckNewDay();
    if(!RiskGuard())
       UpdatePanel(haltedForever ? "STOPPED - max drawdown guard" : "Paused for today (limit/target hit)");
+   else if(DailyCloseTime() || FridayCloseTime())
+      CloseAll("Scheduled close (timer)");   // also fires if no ticks arrive
   }
 //+------------------------------------------------------------------+

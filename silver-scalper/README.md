@@ -39,6 +39,7 @@ symbol**, or turn the filter off.
 - **Pre-trade check:** it won't open a trade if hitting its stop loss would break either limit.
 - **Safe trading:** one position at a time, a hard SL and TP on every trade, and no grid, martingale or hedging.
 - **Pauses:** high-impact USD news, Friday close, a daily profit stop, a loss-streak stop, and a daily trade cap.
+- **Daily close:** everything is closed at 23:30 server time (4:30 PM New York on GMT+2/+3 servers), before the 5 PM ET rollover. Change **Daily close** if your server keeps a different clock.
 - **Restarts:** the limits survive a terminal restart.
 
 ## Install
