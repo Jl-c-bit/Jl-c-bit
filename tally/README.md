@@ -12,4 +12,10 @@ npm test     # logic tests (core.js)
 npm start    # serve locally on :5174
 ```
 
-Deployed at `/tally/` by the root `netlify.toml`. Estimate only, not tax advice.
+## Tally Pro (paywall)
+
+Free covers up to 3 disposals. Tally Pro (A$29 one-off) unlocks unlimited disposals, a PDF report and a CSV.
+Checkout runs through `connect-demo/netlify/functions/tally-checkout.mjs` and stays off until
+`TALLY_PAYMENTS_ON=1` is set in Netlify (with `STRIPE_SECRET_KEY`). See `CLAUDE.md`.
+
+Deployed at `/tally/` by the root `netlify.toml`. General information only, not tax advice.

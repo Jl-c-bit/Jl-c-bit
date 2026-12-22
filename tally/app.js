@@ -1,10 +1,12 @@
 import {
   FY, calculate, sellOrWait, importCSV, gainOf, isDiscountable, discountDate,
-  inFY, money, summaryText, num,
+  inFY, money, summaryText, num, FREE_TRADE_LIMIT, paywall, isSessionId, disposalsCSV,
 } from "./core.js";
+import { PRO_PRICE_LABEL, SUPPORT_EMAIL, DEMO_UNLOCK } from "./config.js";
 
 const $ = (id) => document.getElementById(id);
 const KEY = "tally:v1";
+const PRO_KEY = "tally:pro";
 
 const state = load() || { income: "", carried: "", trades: [], wait: {} };
 
@@ -49,6 +51,7 @@ function renderRows() {
   const body = $("rows");
   body.textContent = "";
   for (const t of state.trades) body.appendChild(rowFor(t));
+  markOverLimit();
   $("empty").hidden = state.trades.length > 0;
   renderTotals();
 }
@@ -113,7 +116,28 @@ function results() {
   return calculate({ trades: countedTrades(), otherIncome: amount(state.income), carriedLosses: amount(state.carried) });
 }
 
+function gate() { return paywall(countedTrades().length, isPro()); }
+
+function markOverLimit() {
+  const pro = isPro();
+  let n = 0;
+  for (const tr of $("rows").children) {
+    const t = state.trades.find((x) => x.id === tr.dataset.id);
+    const counted = t && (!t.sold || inFY(t.sold));
+    if (counted) n++;
+    tr.classList.toggle("over", !pro && counted && n > FREE_TRADE_LIMIT);
+  }
+}
+
 function renderTotals() {
+  markOverLimit();
+  renderPaywall();
+  const g = gate();
+  if (g.locked) {
+    for (const id of ["s-gains", "s-losses", "s-saved", "s-net", "s-tax"]) $(id).textContent = "🔒";
+    $("carry-note").hidden = true;
+    return;
+  }
   const r = results();
   $("s-gains").textContent = money(r.totalGains);
   $("s-losses").textContent = money(r.lossesUsed);
@@ -142,6 +166,7 @@ $("clear").addEventListener("click", () => {
 });
 
 $("copy").addEventListener("click", async () => {
+  if (gate().locked) { toast("Unlock Tally Pro to copy the full summary"); $("paywall").scrollIntoView({ behavior: "smooth", block: "center" }); return; }
   const text = summaryText(countedTrades(), results(), { otherIncome: amount(state.income), carriedLosses: amount(state.carried) });
   try { await navigator.clipboard.writeText(text); toast("Summary copied"); }
   catch { prompt("Copy this summary:", text); }
@@ -212,7 +237,7 @@ function renderWait() {
   const r = sellOrWait({
     bought: w.bought, cost, value, today: now,
     otherIncome: amount(state.income),
-    baseGain: $("w-stack").checked ? results().netCapitalGain : 0,
+    baseGain: $("w-stack").checked && !gate().locked ? results().netCapitalGain : 0,
   });
   out.hidden = false;
   out.textContent = "";
@@ -245,6 +270,131 @@ function renderWait() {
   if (r.eligible > FY.end) h("p", "Heads up: that date is in the next financial year, so the gain lands on next year's return and uses next year's rates.", "muted small");
 }
 
+// ---------- Tally Pro ----------
+
+function proState() {
+  try { return JSON.parse(localStorage.getItem(PRO_KEY)); } catch { return null; }
+}
+function isPro() {
+  const p = proState();
+  return Boolean(p && (p.session === "demo" ? DEMO_UNLOCK : isSessionId(p.session)));
+}
+function setPro(session) {
+  try { localStorage.setItem(PRO_KEY, JSON.stringify({ session, at: new Date().toISOString() })); } catch { /* private mode */ }
+}
+
+$("price").textContent = PRO_PRICE_LABEL;
+
+function renderPaywall() {
+  const pro = isPro();
+  const count = countedTrades().length;
+  const g = paywall(count, pro);
+  $("pro").hidden = !pro;
+  $("paywall").hidden = pro || count === 0;
+  if (pro || count === 0) return;
+  $("pay-title").textContent = g.locked ? "Unlock your full estimate" : "Want the accountant report?";
+  $("pay-why").textContent = g.locked
+    ? `You've got ${count} disposals for ${FY.label}. The free version works out up to ${FREE_TRADE_LIMIT}, so your total is locked.`
+    : `Free covers up to ${FREE_TRADE_LIMIT} disposals. Pro counts them all and gives you a report your tax agent can use.`;
+}
+
+function payHelp(text) {
+  const el = $("pay-help");
+  el.hidden = !text;
+  el.textContent = text || "";
+}
+
+$("buy").addEventListener("click", async () => {
+  if (DEMO_UNLOCK) { setPro("demo"); toast("Preview: Tally Pro unlocked"); renderRows(); return; }
+  const btn = $("buy");
+  btn.disabled = true;
+  payHelp("Opening secure checkout…");
+  try {
+    const res = await fetch("/tally/api/checkout", { method: "POST" });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok && data.url) { location.href = data.url; return; }
+    payHelp(res.status === 503 ? "Payments open very soon. Check back shortly." : data.error || "Checkout isn't available right now. Please try again.");
+  } catch {
+    payHelp("Couldn't reach checkout. Check your connection and try again.");
+  }
+  btn.disabled = false;
+});
+
+async function checkReturn() {
+  const params = new URLSearchParams(location.search);
+  const id = params.get("session_id");
+  if (!id) return;
+  if (!isSessionId(id)) { toast("That unlock link doesn't look right"); return; }
+  try {
+    const res = await fetch(`/tally/api/verify?session_id=${encodeURIComponent(id)}`);
+    const data = await res.json().catch(() => ({}));
+    if (data.paid) {
+      setPro(id);
+      toast("Tally Pro unlocked. Thanks!");
+      renderRows();
+    } else {
+      toast("That payment hasn't gone through yet");
+    }
+  } catch {
+    toast("Couldn't check your payment. Reload to try again.");
+  }
+  params.delete("session_id");
+  const q = params.toString();
+  history.replaceState(null, "", location.pathname + (q ? `?${q}` : "") + location.hash);
+}
+
+$("copy-unlock").addEventListener("click", async () => {
+  const p = proState();
+  if (!p || p.session === "demo") { toast("This is a preview unlock"); return; }
+  const link = `${location.origin}${location.pathname}?session_id=${p.session}`;
+  try { await navigator.clipboard.writeText(link); toast("Unlock link copied. Keep it somewhere safe."); }
+  catch { prompt("Your unlock link:", link); }
+});
+
+$("dl-csv").addEventListener("click", () => {
+  const trades = state.trades.filter((t) => !t.sold || inFY(t.sold)).map((t) => ({ coin: t.coin, ...asNumbers(t) }));
+  const blob = new Blob([disposalsCSV(trades)], { type: "text/csv" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `tally-disposals-${FY.label.replace("–", "-")}.csv`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+});
+
+$("dl-pdf").addEventListener("click", () => {
+  const trades = state.trades.filter((t) => !t.sold || inFY(t.sold)).map((t) => ({ coin: t.coin, ...asNumbers(t) }));
+  const r = results();
+  const rep = $("report");
+  rep.textContent = "";
+  const el = (tag, text, parent = rep) => { const e = document.createElement(tag); if (text != null) e.textContent = text; parent.appendChild(e); return e; };
+  el("h1", `Crypto capital gains estimate, ${FY.label}`);
+  el("p", `Prepared with Tally on ${new Date().toLocaleDateString("en-AU", { day: "numeric", month: "long", year: "numeric" })}. Resident rates, first-in first-out matching.`);
+  const sum = el("table"); sum.className = "sum";
+  for (const [k, v] of [
+    ["Other taxable income", money(amount(state.income))],
+    ["Carried-forward losses", money(amount(state.carried))],
+    ["Disposals", String(trades.length)],
+    ["Total capital gains", money(r.totalGains)],
+    ["Gains held 12+ months", money(r.longGains)],
+    ["Capital losses applied", money(r.lossesUsed)],
+    ["50% CGT discount", money(r.discount)],
+    ["Net capital gain", money(r.netCapitalGain)],
+    ["Estimated extra tax incl. Medicare levy", money(r.extraTax)],
+    ["Losses to carry forward", money(r.lossesToCarry)],
+  ]) { const tr = el("tr", null, sum); el("th", k, tr); el("td", v, tr); }
+  el("h2", "Disposals");
+  const t = el("table");
+  const hr = el("tr", null, el("thead", null, t));
+  for (const h of ["Coin", "Acquired", "Disposed", "Cost base", "Proceeds", "Gain/loss", "12+ months"]) el("th", h, hr);
+  const tb = el("tbody", null, t);
+  for (const d of trades) {
+    const tr = el("tr", null, tb);
+    for (const v of [d.coin || "", d.bought ? fmtDate(d.bought) : "", d.sold ? fmtDate(d.sold) : "", money(d.cost), money(d.proceeds), money(gainOf(d)), d.bought && d.sold && isDiscountable(d.bought, d.sold) ? "Yes" : "No"]) el("td", v, tr);
+  }
+  el("p", "General information only, not tax advice. This estimate ignores tax offsets, the Medicare levy surcharge, HELP debt and personal-use asset rules. Check with a registered tax agent before you lodge.").className = "small";
+  window.print();
+});
+
 // ---------- misc ----------
 
 let toastTimer;
@@ -257,3 +407,5 @@ function toast(text) {
 
 renderRows();
 renderWait();
+if (SUPPORT_EMAIL) { const h = $("pay-help"); h.hidden = false; h.textContent = `Questions or refunds: ${SUPPORT_EMAIL}`; }
+checkReturn();

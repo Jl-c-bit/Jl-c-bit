@@ -365,3 +365,36 @@ export function summaryText(trades, r, { otherIncome = 0, carriedLosses = 0 } = 
   ];
   return lines.filter((l) => l !== null).join("\n");
 }
+
+// ---------- paywall ----------
+
+// Free: the full estimate for up to FREE_TRADE_LIMIT disposals, plus the
+// "Sell now or wait?" tab. Pro (one-off for the financial year): unlimited
+// disposals and the accountant report (PDF and CSV).
+export const FREE_TRADE_LIMIT = 3;
+
+export function paywall(count, pro) {
+  if (pro) return { locked: false, overBy: 0 };
+  const overBy = Math.max(0, count - FREE_TRADE_LIMIT);
+  return { locked: overBy > 0, overBy };
+}
+
+export function isSessionId(id) {
+  return /^cs_(test|live)_[A-Za-z0-9]{10,}$/.test(String(id || ""));
+}
+
+// Accountant-friendly CSV of the counted disposals.
+export function disposalsCSV(trades) {
+  const esc = (v) => {
+    const s = String(v ?? "");
+    return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  const head = ["Coin", "Acquired", "Disposed", "Cost base (AUD)", "Proceeds (AUD)", "Gain/loss (AUD)", "Held 12+ months"];
+  const rows = trades.map((t) => [
+    t.coin || "", t.bought || "", t.sold || "",
+    round2(Number(t.cost) || 0).toFixed(2), round2(Number(t.proceeds) || 0).toFixed(2),
+    round2(gainOf(t)).toFixed(2),
+    t.bought && t.sold && isDiscountable(t.bought, t.sold) ? "Yes" : "No",
+  ]);
+  return [head, ...rows].map((r) => r.map(esc).join(",")).join("\n") + "\n";
+}

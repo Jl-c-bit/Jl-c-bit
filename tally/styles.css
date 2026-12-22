@@ -163,3 +163,27 @@ main { padding-bottom: 40px; }
   .inputs, .grid, .verdict .compare { grid-template-columns: 1fr; }
   h1 { font-size: 21px; }
 }
+
+/* ---------- Tally Pro ---------- */
+tr.over td { opacity: .45; }
+tr.over td:first-child { box-shadow: inset 3px 0 0 var(--warn-ink); }
+.pay { border: 2px solid var(--brand); background: linear-gradient(180deg, var(--brand-soft), var(--card) 60%); }
+.pay h2 { margin-top: 0; }
+.perks { margin: 8px 0 14px; padding-left: 0; list-style: none; }
+.perks li { padding: 3px 0 3px 24px; position: relative; }
+.perks li::before { content: "✓"; position: absolute; left: 2px; color: var(--brand); font-weight: 700; }
+.btn.big { width: 100%; padding: 14px 18px; font-size: 1.05rem; }
+.btn:disabled { opacity: .6; cursor: wait; }
+.linkbtn { background: none; border: 0; padding: 0; color: var(--brand); text-decoration: underline; cursor: pointer; font: inherit; }
+.report { display: none; }
+@media print {
+  body > *:not(.report) { display: none !important; }
+  .report { display: block; color: #000; font: 11pt/1.4 system-ui, sans-serif; }
+  .report h1 { font-size: 18pt; margin: 0 0 4pt; }
+  .report h2 { font-size: 13pt; margin: 14pt 0 4pt; }
+  .report table { width: 100%; border-collapse: collapse; }
+  .report th, .report td { border-bottom: 1px solid #ccc; padding: 3pt 4pt; text-align: left; }
+  .report .sum th { width: 60%; font-weight: normal; }
+  .report .sum td { font-weight: 600; }
+  .report .small { font-size: 9pt; color: #444; margin-top: 14pt; }
+}
