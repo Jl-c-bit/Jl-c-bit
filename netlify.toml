@@ -5,10 +5,11 @@
 #   /dashboard/ Stormnettle live AI-company dashboard (static)
 #   /ordertap/  OrderTap pages (privacy policy, social images)
 #   /listingradar/  ListingRadar social images
+#   /tally/     Tally crypto tax estimator (static + /tally/api/* function)
 #   /connect/   Stripe Connect demo (Express app in a Netlify Function; the
 #               function routes itself via `config.path`)
 [build]
-  command = "(cd connect-demo && npm ci --omit=dev --no-audit --no-fund) && rm -rf dist && mkdir -p dist/pdf && cp -R streakly/. dist/ && mkdir -p dist/shop && cp -R privatepdf/. dist/pdf/ && cp -R shop/. dist/shop/ && mkdir -p dist/ordertap && cp -R ordertap-site/. dist/ordertap/ && mkdir -p dist/listingradar && cp -R listingradar-site/. dist/listingradar/ && mkdir -p dist/dashboard && cp -R dashboard/. dist/dashboard/ && rm -rf dist/dashboard/test dist/dashboard/package.json dist/dashboard/README.md && rm -rf dist/shop/test dist/shop/package.json dist/shop/README.md && rm -rf dist/pdf/test dist/pdf/tools dist/pdf/package.json dist/pdf/netlify.toml dist/pdf/README.md"
+  command = "(cd connect-demo && npm ci --omit=dev --no-audit --no-fund) && rm -rf dist && mkdir -p dist/pdf && cp -R streakly/. dist/ && mkdir -p dist/shop && cp -R privatepdf/. dist/pdf/ && cp -R shop/. dist/shop/ && mkdir -p dist/ordertap && cp -R ordertap-site/. dist/ordertap/ && mkdir -p dist/listingradar && cp -R listingradar-site/. dist/listingradar/ && mkdir -p dist/dashboard && cp -R dashboard/. dist/dashboard/ && mkdir -p dist/tally && cp -R tally/. dist/tally/ && rm -rf dist/tally/test dist/tally/package.json dist/tally/README.md dist/tally/CLAUDE.md && rm -rf dist/dashboard/test dist/dashboard/package.json dist/dashboard/README.md && rm -rf dist/shop/test dist/shop/package.json dist/shop/README.md && rm -rf dist/pdf/test dist/pdf/tools dist/pdf/package.json dist/pdf/netlify.toml dist/pdf/README.md"
   publish = "dist"
 
 [functions]
