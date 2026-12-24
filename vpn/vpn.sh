@@ -34,7 +34,10 @@ load_servers() {
   while read -r name host login extra || [ -n "$name" ]; do
     case $name in
       ''|'#'*) continue ;;
-      port=*) PORT=${name#port=}; [[ $PORT =~ ^[1-9][0-9]{0,4}$ ]] || die "servers.conf: bad port"; continue ;;
+      port=*) PORT=${name#port=}; 
+        # Ubuntu 26.04's AppArmor profile stops wg-quick from using ports below 1024.
+        { [[ $PORT =~ ^[1-9][0-9]{3,4}$ ]] && [ "$PORT" -ge 1024 ] && [ "$PORT" -le 65535 ]; } || die "servers.conf: port must be 1024-65535"
+        continue ;;
       dns=*) DNS=${name#dns=}; [[ $DNS =~ ^[0-9a-fA-F.:,]+$ ]] || die "servers.conf: bad dns"; continue ;;
     esac
     { [ -n "$login" ] && [ -z "$extra" ]; } || die "servers.conf: '$name' needs exactly: name, address, SSH login"

@@ -148,6 +148,8 @@ expect "changing devices never restarted srv1" 1 "$(on s1 cat /run/starts | wc -
 
 "$HERE/vpn.sh" status >/dev/null
 echo port=443 >> "$VPN_CONF"
+expect "ports below 1024 are refused up front" 1 "$("$HERE/vpn.sh" up 2>&1 | grep -c 'must be 1024-65535')"
+sed -i s/port=443/port=2443/ "$VPN_CONF"
 "$HERE/vpn.sh" up
 expect "changing the port leaves no stale firewall rules" 1 "$(on s1 iptables -S INPUT | grep -c dport)"
 disconnect laptop; connect laptop "$D/laptop/srv2.conf"

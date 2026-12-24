@@ -68,6 +68,10 @@ jobs:
           TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/afterhours_test
         run: npm ci --no-audit --no-fund && npm test
 
+      - name: Test Gitnook (code host)
+        working-directory: gitnook
+        run: npm test
+
       - name: Test three-server VPN
         working-directory: vpn
         run: |

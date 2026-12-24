@@ -5,6 +5,6 @@ one        203.0.113.1             root@203.0.113.1
 two        203.0.113.2             root@203.0.113.2
 three      203.0.113.3             root@203.0.113.3
 
-# Optional settings (these are the defaults):
+# Optional settings (these are the defaults; the port must be 1024-65535):
 # port=51820
 # dns=1.1.1.1,1.0.0.1
