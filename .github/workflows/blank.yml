@@ -67,3 +67,10 @@ jobs:
         env:
           TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/afterhours_test
         run: npm ci --no-audit --no-fund && npm test
+
+      - name: Test three-server VPN
+        working-directory: vpn
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq wireguard-tools iptables iproute2 >/dev/null
+          sudo ./test.sh
