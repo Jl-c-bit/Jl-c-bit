@@ -12,6 +12,7 @@ V6=yes; [ -e /proc/net/if_inet6 ] || { V6=no; echo "SKIP this kernel has no IPv6
 cleanup() {
   local p q
   iptables -D FORWARD -i vpntest0 -j ACCEPT 2>/dev/null || true
+  ip6tables -D FORWARD -i vpntest0 -j ACCEPT 2>/dev/null || true
   for p in "${PIDS[@]}"; do
     # Everything started inside that fake machine, including wireguard-go.
     for q in $(ip netns pids "vt$p" 2>/dev/null); do kill -9 "$q" 2>/dev/null || true; done
@@ -61,8 +62,9 @@ machine() { # name, last octet: a machine with its own network, /run and configs
   on "$1" ip link set lo up
   on "$1" ip link set eth0 up
   on "$1" ip addr add "203.0.113.$2/24" dev eth0
-  on "$1" ip route add default via 203.0.113.80
   [ $V6 = no ] || on "$1" ip -6 addr add "2001:db8::$2/64" dev eth0 nodad
+  [ "$1" != web ] || return 0 # "web" is the router
+  on "$1" ip route add default via 203.0.113.80
   [ $V6 = no ] || on "$1" ip -6 route add default via 2001:db8::80
 }
 connect() { # device, config
@@ -84,6 +86,7 @@ ip link add vpntest0 type bridge
 ip link set vpntest0 up
 # If this machine filters bridged packets (Docker does), let the test's through.
 iptables -I FORWARD -i vpntest0 -j ACCEPT 2>/dev/null || true
+ip6tables -I FORWARD -i vpntest0 -j ACCEPT 2>/dev/null || true
 for i in 1 2 3; do machine "s$i" "$i"; done
 machine laptop 50; machine phone 51; machine web 80
 # The website must not be on the devices' own network: WireGuard leaves local
