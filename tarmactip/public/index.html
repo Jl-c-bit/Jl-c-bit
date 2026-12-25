@@ -77,7 +77,21 @@
   <button class="primary wide" id="cashout"></button>
   <p class="fine" id="w-note"></p>
   <ul id="w-list"></ul>
+  <h3>Where tips come from</h3>
+  <p class="fine" id="w-fund"></p>
+  <button class="wide" id="plus-open">TarmacTip Plus</button>
   <button class="link" id="logout">Sign out</button>
+  <button class="wide" data-close>Close</button>
+</dialog>
+
+<dialog id="plus-dlg" aria-labelledby="plus-h">
+  <h2 id="plus-h">TarmacTip Plus</h2>
+  <p id="plus-price"></p>
+  <ul class="plain"><li>Alerts read aloud, so your eyes stay on the road</li><li>No sponsor pins on your map</li><li id="plus-share"></li></ul>
+  <p class="fine">You don't need Plus to report or earn, and it doesn't raise your tips. Every driver sees every alert for free.</p>
+  <button class="primary wide" id="plus-go"></button>
+  <p class="fine" id="plus-note"></p>
+  <button class="link" id="plus-cancel" hidden>Cancel membership</button>
   <button class="wide" data-close>Close</button>
 </dialog>
 <script src="/vendor/leaflet/leaflet.js"></script>

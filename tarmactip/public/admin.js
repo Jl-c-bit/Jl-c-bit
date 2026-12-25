@@ -1,6 +1,6 @@
 const $ = (id) => document.getElementById(id);
-const call = async (path, method = "GET") => {
-  const r = await fetch(`/api/admin/${path}`, { method, headers: { Authorization: `Bearer ${$("t").value}` } });
+const call = async (path, method = "GET", body) => {
+  const r = await fetch(`/api/admin/${path}`, { method, headers: { Authorization: `Bearer ${$("t").value}`, "Content-Type": "application/json" }, body: body && JSON.stringify(body) });
   const d = await r.json();
   if (!r.ok) throw new Error(d.error);
   return d;
@@ -10,7 +10,16 @@ const { currency } = await (await fetch("/api/config")).json();
 const money = (c) => new Intl.NumberFormat(undefined, { style: "currency", currency }).format(c / 100);
 async function load() {
   try {
-    const { payouts } = await call("payouts");
+    const [{ payouts }, f] = await Promise.all([call("payouts"), call("finance")]);
+    $("fin").hidden = false;
+    $("fin-list").replaceChildren(...[
+      `Income received: ${money(f.gross)}`,
+      `Your share: ${money(f.owner)}, before hosting, income tax and dispute fees`,
+      `Tip fund: ${money(f.fund)}, of which ${money(f.free)} isn't promised yet`,
+      `Owed to drivers: ${money(f.owedToDrivers)}`,
+      `Keep at least ${money(Math.max(0, f.fund) + f.owedToDrivers)} in Stripe. That money is the drivers', not yours.`,
+      `Plus members: ${f.members}`,
+    ].map((s) => el("li", s)));
     $("list").replaceChildren(...payouts.map((p) => {
       const a = document.createElement("article");
       a.append(el("h2", `${money(p.cents)} to ${p.email}${p.banned ? " (banned)" : ""}`),
@@ -29,3 +38,11 @@ async function load() {
   } catch (e) { $("msg").textContent = e.message; }
 }
 $("f").onsubmit = (e) => { e.preventDefault(); load(); };
+$("sp").onsubmit = async (e) => {
+  e.preventDefault();
+  const v = Object.fromEntries(new FormData(e.target));
+  try {
+    await call("sponsors", "POST", { ...v, paidCents: Math.round(v.paid * 100) });
+    e.target.reset(); await load(); $("msg").textContent = "Sponsor added.";
+  } catch (err) { $("msg").textContent = err.message; }
+};

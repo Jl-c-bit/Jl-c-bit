@@ -5,4 +5,11 @@
 <style>body{overflow:auto;padding:20px;max-width:760px;margin:auto}article{border-top:1px solid var(--line);padding:14px 0}article button{margin-right:8px}</style></head>
 <body><h2>Cash-outs to review</h2>
 <form id="f" class="row"><input id="t" type="password" placeholder="Admin token" aria-label="Admin token" autocomplete="off"><button class="primary">Load</button></form>
-<p id="msg" role="status"></p><div id="list"></div><script type="module" src="/admin.js"></script></body></html>
+<p id="msg" role="status"></p>
+<section id="fin" hidden><h2>Money</h2><ul id="fin-list" class="plain"></ul>
+<details><summary>Add a sponsor who has paid you</summary><form id="sp">
+<label>Business name<input name="name" required maxlength="60"></label><label>One-line description<input name="blurb" maxlength="120"></label>
+<label>Website (https)<input name="url" type="url" required></label><label>Latitude<input name="lat" type="number" step="any" required></label>
+<label>Longitude<input name="lng" type="number" step="any" required></label><label>Days to show<input name="days" type="number" value="30" min="1" max="366" required></label>
+<label>Amount received<input name="paid" type="number" step="0.01" min="1" required></label><label>Stripe payment or invoice number<input name="ref" required></label>
+<button class="primary">Add sponsor</button></form></details></section><div id="list"></div><script type="module" src="/admin.js"></script></body></html>
