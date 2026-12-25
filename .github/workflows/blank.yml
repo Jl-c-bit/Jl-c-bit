@@ -67,3 +67,7 @@ jobs:
         env:
           TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/afterhours_test
         run: npm ci --no-audit --no-fund && npm test
+
+      - name: Test TarmacTip
+        working-directory: tarmactip
+        run: npm ci --no-audit --no-fund && npm test
