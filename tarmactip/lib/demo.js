@@ -6,6 +6,8 @@ export const DEMO_CENTER = { lat: 40.0, lng: -83.0 };
 export async function seedDemo(store) {
   const pass = await hashPassword("demo-driver-1");
   const [you, a, b, c] = ["you", "ana", "bo", "cy"].map((n) => store.createUser(`${n}@demo.example`, pass));
+  store.addIncome({ gross: 9900, kind: "sponsor", ref: "demo" });
+  store.addSponsor({ name: "Example Tyres", blurb: "Sample sponsor", url: "https://example.com/", lat: DEMO_CENTER.lat - 0.003, lng: DEMO_CENTER.lng - 0.004, days: 30, paidCents: 9900, ref: "demo-pin" });
   const at = (dLat, dLng) => ({ lat: DEMO_CENTER.lat + dLat, lng: DEMO_CENTER.lng + dLng, accuracy: 10 });
   const add = (u, type, p, voters = []) => {
     const { report } = store.report(u, type, p, `ip-${u}`);

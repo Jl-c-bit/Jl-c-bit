@@ -69,3 +69,8 @@ label input:not([type=checkbox]){margin-top:4px;background:var(--tar2)}
 #w-list li{display:flex;justify-content:space-between;padding:9px 0;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
 #toast{position:absolute;z-index:5;left:50%;transform:translateX(-50%);bottom:calc(100px + var(--safe-b));width:max-content;max-width:calc(100vw - 24px);background:var(--paint);color:var(--tar);border-radius:10px;padding:12px 16px;font-weight:700}
 @media (min-width:700px){dialog{margin:auto}}
+h3{margin:18px 0 4px;font-size:19px}
+.plain{margin:0 0 12px;padding-left:20px}.plain li{padding:3px 0}
+#types .none small{color:var(--mute)}
+.sponsor{background:var(--paint);color:var(--tar);border:2px solid var(--tar);border-radius:8px;font:700 13px/1 "Barlow Semi Condensed",sans-serif;padding:6px 8px;width:max-content;transform:translate(-50%,-50%)}
+.leaflet-popup-content{color:var(--tar);font:500 16px/1.35 "Barlow Semi Condensed",sans-serif}

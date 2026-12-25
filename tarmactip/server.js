@@ -4,6 +4,11 @@ import { createStore } from "./lib/store.js";
 import { createApp } from "./lib/app.js";
 
 const cfg = loadConfig();
+if (/^(sk|rk)_live_/.test(cfg.stripeKey) && !cfg.persistent) {
+  // A wiped database would forget what drivers are owed and who has paid.
+  console.error("Refusing to start with a live Stripe key: put DB_PATH on a persistent disk, then set PERSISTENT_DISK=1.");
+  process.exit(1);
+}
 const store = createStore(cfg);
 if (cfg.demo) await (await import("./lib/demo.js")).seedDemo(store);
 const stripe = cfg.stripeKey ? new Stripe(cfg.stripeKey) : null;

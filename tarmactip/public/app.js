@@ -62,10 +62,36 @@ $("locate").onclick = () => { follow = true; me ? map.setView([me.lat, me.lng], 
 // ---- Reports ----
 let reports = [];
 const markers = new Map(), dismissed = new Set();
+let offers = {}, plus = null, fund = { free: 0, paidToDrivers: 0 };
+const sponsorPins = L.layerGroup().addTo(map);
+async function loadOffers() {
+  try { ({ offers, plus, fund } = await api("offers")); } catch { return; }
+  for (const b of $("types").children) {
+    const o = offers[b.dataset.type];
+    b.classList.toggle("none", !o?.cents);
+    b.querySelector("small").textContent = o?.cents ? `Earn ${money(o.cents)}` : "No tip right now";
+  }
+  const why = Object.values(offers).some((o) => o.cents) ? "" : Object.values(offers)[0]?.why;
+  $("report-note").textContent = why === "you" ? "You've reached today's earning limit. Reports still help other drivers."
+    : why === "today" ? "Today's tips have all been claimed. They reset at midnight UTC."
+    : why ? "The tip fund is empty, so reports don't pay right now. They still help other drivers."
+    : `We set your tip aside when you report. It's yours once ${cfg.confirmationsNeeded} other drivers confirm.`;
+}
+function showSponsors(list) {
+  sponsorPins.clearLayers();
+  for (const s of list) {
+    const box = document.createElement("div"), a = text("a", "Visit website");
+    a.href = s.url; a.target = "_blank"; a.rel = "noopener sponsored";
+    box.append(text("strong", s.name), text("div", s.blurb), a);
+    const label = text("div", `Sponsor: ${s.name}`); label.className = "sponsor";
+    L.marker([s.lat, s.lng], { title: `Sponsor: ${s.name}`, zIndexOffset: -500, icon: L.divIcon({ className: "", html: label, iconSize: [0, 0] }) }).bindPopup(box).addTo(sponsorPins);
+  }
+}
 async function refresh() {
+  loadOffers();
   const c = map.getCenter();
   const radius = Math.min(100000, Math.max(3000, map.distance(c, map.getBounds().getNorthEast())));
-  try { reports = (await api(`reports?lat=${c.lat}&lng=${c.lng}&radius=${radius}`)).reports; } catch { return; }
+  try { const near = await api(`reports?lat=${c.lat}&lng=${c.lng}&radius=${radius}`); reports = near.reports; showSponsors(near.sponsors); } catch { return; }
   const ids = new Set(reports.map((r) => r.id));
   for (const [id, m] of markers) if (!ids.has(id)) { m.remove(); markers.delete(id); }
   for (const r of reports) {
@@ -81,6 +107,12 @@ map.on("moveend", refresh);
 setInterval(() => document.hidden || refresh(), 10000);
 
 let picked = null, shown = null;
+const spoken = new Set();
+function speak(r) {
+  if (spoken.has(r.id) || !window.speechSynthesis) return;
+  spoken.add(r.id);
+  speechSynthesis.speak(new SpeechSynthesisUtterance(`${cfg.types[r.type].label} reported nearby`));
+}
 const away = (r) => map.distance([me.lat, me.lng], [r.lat, r.lng]);
 function showAhead() {
   let r = reports.find((x) => x.id === picked);
@@ -94,6 +126,7 @@ function showAhead() {
   $("alert-sign").replaceChildren(sign(r.type, r.confirmed ? "big" : "big maybe"));
   $("alert-title").textContent = me ? `${cfg.types[r.type].label}, ${dist(away(r))} away` : cfg.types[r.type].label;
   $("alert-sub").textContent = `${r.mine ? "Your report, " : ""}${ago(r.createdAt)}. ${r.confirms ? `${r.confirms} confirmed` : "Not confirmed yet"}`;
+  if (plus && me && !r.mine && away(r) < 1000) speak(r);
   $("alert-vote").hidden = r.mine || r.voted || !me || away(r) > cfg.voteRadiusM;
 }
 $("alert-sign").onclick = $("alert-title").onclick = () => { if (shown) dismissed.add(shown.id); picked = null; showAhead(); };
@@ -115,20 +148,20 @@ const fail = (err) => (err.status === 401 ? openAuth() : toast(err.message));
 let passengerUntil = 0;
 for (const [type, t] of Object.entries(cfg.types)) {
   const b = document.createElement("button"), words = text("span", t.label);
-  words.append(text("small", `Earn ${money(t.cents)}`));
+  words.append(text("small", ""));
+  b.dataset.type = type;
   b.append(sign(type), words);
   b.onclick = async () => {
     $("report-dlg").close();
     if (!me) return toast("We don't have your location yet.");
     try {
       const r = await api("reports", { type, ...me });
-      toast(r.duplicate ? "Already on the map. We counted yours as a confirmation." : `Reported. You earn ${money(t.cents)} once ${cfg.confirmationsNeeded} other drivers confirm it.`);
+      toast(r.duplicate ? "Already on the map. We counted yours as a confirmation." : r.report.tip ? `Reported. ${money(r.report.tip)} is set aside for you once ${cfg.confirmationsNeeded} other drivers confirm it.` : "Reported. Thanks for helping other drivers. This one doesn't carry a tip.");
     } catch (err) { fail(err); }
     refresh(); balance();
   };
   $("types").append(b);
 }
-$("report-note").textContent = `Tips are paid once ${cfg.confirmationsNeeded} other drivers confirm. Daily limits apply.`;
 $("report").onclick = () => {
   if (!cfg.user) return openAuth();
   const locked = me?.speed > 2.5 && Date.now() > passengerUntil;
@@ -174,12 +207,32 @@ async function balance() {
   $("cashout").disabled = !earn.payoutsEnabled || (!setup && earn.available < cfg.minCashoutCents);
   $("w-note").textContent = !earn.payoutsEnabled ? "Cash-outs aren't switched on yet. Your balance is safe."
     : `Minimum cash-out is ${money(cfg.minCashoutCents)}. We review each one before it's sent.`;
+  $("w-fund").textContent = `${cfg.fundSharePct}% of income from members and sponsors, after card fees and tax, goes into the tip fund. That also covers payout fees, so cashing out is free for you. Right now ${money(fund.free)} is in the fund, and drivers have earned ${money(fund.paidToDrivers)} so far.`;
   const open = earn.payouts.filter((p) => p.status === "review" || p.status === "sending");
   $("w-list").replaceChildren(
     ...open.map((p) => row(`Cash-out being reviewed`, money(p.cents))),
     ...earn.history.map((h) => row(`${KINDS[h.kind]}, ${ago(h.createdAt)}`, money(h.cents))));
 }
 const row = (a, b) => { const li = document.createElement("li"); li.append(text("span", a), text("span", b)); return li; };
+$("plus-open").onclick = () => {
+  $("wallet-dlg").close();
+  $("plus-price").textContent = `${money(cfg.plusCents)} a month. Cancel here any time.`;
+  $("plus-share").textContent = `${cfg.fundSharePct}% of what's left after card fees and tax goes into the drivers' tip fund`;
+  $("plus-go").textContent = plus ? "You have Plus" : "Get Plus";
+  $("plus-go").disabled = !!plus || !cfg.plusOnSale;
+  $("plus-cancel").hidden = !plus;
+  $("plus-note").textContent = plus || cfg.plusOnSale ? "" : "Plus isn't on sale yet.";
+  $("plus-dlg").showModal();
+};
+$("plus-go").onclick = async () => {
+  $("plus-go").disabled = true;
+  try { location.assign((await api("plus", {})).url); } catch (err) { $("plus-note").textContent = err.message; $("plus-go").disabled = false; }
+};
+$("plus-cancel").onclick = async () => {
+  try { await api("plus/cancel", {}); $("plus-note").textContent = "Cancelled. You won't be charged again, and Plus lasts until the end of the month you've paid for."; $("plus-cancel").hidden = true; }
+  catch (err) { $("plus-note").textContent = err.message; }
+};
+if (new URLSearchParams(location.search).has("plus")) { history.replaceState(null, "", "/"); toast("Thanks for joining. Plus turns on as soon as Stripe confirms the payment."); }
 $("wallet").onclick = async () => { if (!cfg.user) return openAuth(); await balance(); $("wallet-dlg").showModal(); };
 $("cashout").onclick = async () => {
   if (!earn.payoutReady) return location.assign("/api/payouts/onboard");

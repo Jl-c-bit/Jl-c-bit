@@ -42,11 +42,30 @@ CREATE INDEX IF NOT EXISTS ledger_user ON ledger(user_id);
 CREATE TABLE IF NOT EXISTS payouts (
   id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id), cents INTEGER NOT NULL,
   status TEXT NOT NULL, transfer_id TEXT, note TEXT, created_at INTEGER NOT NULL
+);
+-- Every cent in or out of the tip fund. gross/fees are kept so the split can be audited.
+CREATE TABLE IF NOT EXISTS fund (
+  id INTEGER PRIMARY KEY, cents INTEGER NOT NULL, kind TEXT NOT NULL, ref TEXT NOT NULL UNIQUE,
+  gross INTEGER NOT NULL DEFAULT 0, owner INTEGER NOT NULL DEFAULT 0, user_id INTEGER, created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS sponsors (
+  id INTEGER PRIMARY KEY, name TEXT NOT NULL, blurb TEXT NOT NULL, url TEXT NOT NULL,
+  lat REAL NOT NULL, lng REAL NOT NULL, ends_at INTEGER NOT NULL
 );`;
+
+// Columns added after the first release: [table, column, definition]
+const ADDED = [
+  ["reports", "tip_cents", "INTEGER NOT NULL DEFAULT 0"], // promised to the reporter
+  ["reports", "reserved", "INTEGER NOT NULL DEFAULT 0"], // fund money held for that promise
+  ["users", "plus_until", "INTEGER NOT NULL DEFAULT 0"],
+  ["users", "stripe_sub", "TEXT"],
+];
 
 export function createStore(cfg, now = Date.now) {
   const db = new DatabaseSync(cfg.dbPath);
   db.exec(SCHEMA);
+  for (const [table, col, def] of ADDED)
+    if (!db.prepare(`SELECT 1 FROM pragma_table_info('${table}') WHERE name = ?`).get(col)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${def}`);
   const cache = new Map();
   const q = (sql) => cache.get(sql) ?? (cache.set(sql, db.prepare(sql)), cache.get(sql));
   // node:sqlite is synchronous, so nothing can interleave inside a transaction.
@@ -82,16 +101,57 @@ export function createStore(cfg, now = Date.now) {
     q("UPDATE users SET last_lat = ?, last_lng = ?, last_at = ? WHERE id = ?").run(pos.lat, pos.lng, now(), userId);
   }
 
-  function credit(userId, cents, kind, ref) {
-    if (cents <= 0) return 0;
-    const today = dayStart();
-    const spent = (sql, ...a) => q(sql).get(...a).c;
-    const mine = spent("SELECT COALESCE(SUM(cents),0) c FROM ledger WHERE cents > 0 AND kind IN ('report','confirm') AND created_at >= ? AND user_id = ?", today, userId);
-    const all = spent("SELECT COALESCE(SUM(cents),0) c FROM ledger WHERE cents > 0 AND kind IN ('report','confirm') AND created_at >= ?", today);
-    if (mine + cents > cfg.userDailyCapCents || all + cents > cfg.globalDailyBudgetCents) return 0;
+  const withFees = (cents) => Math.ceil((cents * (100 + cfg.payoutFeePct)) / 100);
+
+  /** Money in the fund that isn't already promised to someone. */
+  function fundFree() {
+    const total = q("SELECT COALESCE(SUM(cents),0) c FROM fund").get().c;
+    const held = q("SELECT COALESCE(SUM(reserved),0) c FROM reports WHERE status = 'pending' AND expires_at > ?").get(now()).c;
+    return total - held;
+  }
+
+  const promisedToday = (userId) =>
+    q(`SELECT COALESCE(SUM(tip_cents),0) c FROM reports WHERE created_at >= ? AND (?2 IS NULL OR user_id = ?2)
+      AND (status = 'confirmed' OR (status = 'pending' AND expires_at > ?3))`).get(dayStart(), userId ?? null, now()).c;
+
+  /**
+   * What a report of this type would earn right now: the full tip or nothing.
+   * Decided BEFORE the driver reports, so the amount shown is the amount kept for them.
+   */
+  function offer(type, userId) {
+    const { cents } = cfg.types[type];
+    const reserve = withFees(cents + cfg.confirmCents * cfg.confirmationsNeeded);
+    if (fundFree() < reserve) return { cents: 0, reserve: 0, why: "fund" };
+    if (promisedToday() + cents > cfg.globalDailyBudgetCents) return { cents: 0, reserve: 0, why: "today" };
+    if (userId && promisedToday(userId) + cents > cfg.userDailyCapCents) return { cents: 0, reserve: 0, why: "you" };
+    return { cents, reserve };
+  }
+
+  const credit = (userId, cents, kind, ref) =>
     q("INSERT INTO ledger (user_id, cents, kind, ref, created_at, available_at) VALUES (?,?,?,?,?,?)")
       .run(userId, cents, kind, ref, now(), now() + cfg.holdHours * HOUR);
-    return cents;
+
+  /** Pay a confirmed report out of its own reservation. */
+  function payReport(report, voters) {
+    if (!report.tip_cents) return;
+    credit(report.user_id, report.tip_cents, "report", `report:${report.id}`);
+    let paid = report.tip_cents;
+    if (cfg.confirmCents)
+      for (const v of voters.slice(0, cfg.confirmationsNeeded)) {
+        credit(v.user_id, cfg.confirmCents, "confirm", `confirm:${report.id}:${v.user_id}`);
+        paid += cfg.confirmCents;
+      }
+    q("INSERT INTO fund (cents, kind, ref, created_at) VALUES (?,'tips',?,?)").run(-withFees(paid), `tips:${report.id}`, now());
+  }
+
+  /** Split income: card fees and GST off the top, then the drivers' share into the fund. */
+  function addIncome({ gross, kind, ref, userId = null }) {
+    const fees = Math.ceil((gross * cfg.cardFeePct) / 100) + cfg.cardFeeCents;
+    const gst = cfg.gstRegistered ? Math.ceil(gross / 11) : 0;
+    const net = Math.max(0, gross - fees - gst);
+    const toFund = Math.floor((net * cfg.fundSharePct) / 100);
+    return q("INSERT OR IGNORE INTO fund (cents, kind, ref, gross, owner, user_id, created_at) VALUES (?,?,?,?,?,?,?)")
+      .run(toFund, kind, ref, gross, net - toFund, userId, now()).changes > 0;
   }
 
   /** Does this vote count towards PAYING the reporter? (It always counts on the map.) */
@@ -124,8 +184,7 @@ export function createStore(cfg, now = Date.now) {
     q("UPDATE reports SET expires_at = ? WHERE id = ?").run(now() + cfg.types[report.type].ttlMin * MIN, report.id);
     if (report.status === "pending" && paying.length >= cfg.confirmationsNeeded && paying.length > gone) {
       q("UPDATE reports SET status = 'confirmed' WHERE id = ?").run(report.id);
-      credit(report.user_id, cfg.types[report.type].cents, "report", `report:${report.id}`);
-      for (const v of paying) credit(v.user_id, cfg.confirmCents, "confirm", `confirm:${report.id}:${v.user_id}`);
+      payReport(report, paying);
     }
   }
 
@@ -139,7 +198,8 @@ export function createStore(cfg, now = Date.now) {
     const voted = viewerId ? !!q("SELECT 1 FROM votes WHERE report_id = ? AND user_id = ?").get(r.id, viewerId) : false;
     // Never expose who reported it.
     return { id: r.id, type: r.type, lat: r.lat, lng: r.lng, createdAt: r.created_at, confirms: v.yes,
-      confirmed: r.status === "confirmed", mine: r.user_id === viewerId, voted };
+      confirmed: r.status === "confirmed", mine: r.user_id === viewerId, voted,
+      ...(r.user_id === viewerId && { tip: r.tip_cents }) };
   }
 
   function near(lat, lng, radiusM, type) {
@@ -156,7 +216,56 @@ export function createStore(cfg, now = Date.now) {
   }
 
   return {
-    db, user, balance,
+    db, user, balance, fundFree,
+    addIncome: (x) => tx(() => addIncome(x)),
+    offers: (userId) => Object.fromEntries(Object.keys(cfg.types).map((t) => { const { cents, why } = offer(t, userId); return [t, { cents, why }]; })),
+    fundStats: () => ({
+      free: Math.max(0, fundFree()),
+      paidToDrivers: q("SELECT COALESCE(SUM(cents),0) c FROM ledger WHERE kind IN ('report','confirm')").get().c,
+    }),
+    /** Owner's view. `owner` is your share before tax, hosting and other costs. */
+    finance: () => ({
+      ...q("SELECT COALESCE(SUM(gross),0) gross, COALESCE(SUM(owner),0) owner, COALESCE(SUM(cents),0) fund FROM fund").get(),
+      free: fundFree(),
+      members: q("SELECT COUNT(*) c FROM users WHERE plus_until > ?").get(now()).c,
+      owedToDrivers: q("SELECT COALESCE(SUM(cents),0) c FROM ledger").get().c + q("SELECT COALESCE(SUM(cents),0) c FROM payouts WHERE status IN ('review','sending')").get().c,
+    }),
+
+    /** A membership payment. Safe to receive twice: the invoice id is unique. */
+    memberPaid(userId, invoiceId, gross, until, subId) {
+      return tx(() => {
+        if (!addIncome({ gross, kind: "membership", ref: `invoice:${invoiceId}`, userId })) return false;
+        q("UPDATE users SET plus_until = MAX(plus_until, ?), stripe_sub = ? WHERE id = ?").run(until, subId, userId);
+        return true;
+      });
+    },
+    /**
+     * Money went back to a member (refund or chargeback): take the same share back out.
+     * `refunded` is the running total, so repeats and partial refunds both work.
+     */
+    memberRefunded(invoiceId, refunded) {
+      return tx(() => {
+        const paid = q("SELECT * FROM fund WHERE ref = ?").get(`invoice:${invoiceId}`);
+        if (!paid || !paid.gross) return false;
+        const back = q("SELECT COALESCE(SUM(gross),0) g, COALESCE(SUM(cents),0) c, COALESCE(SUM(owner),0) o FROM fund WHERE ref LIKE ?").get(`refund:${invoiceId}:%`);
+        const total = Math.min(refunded, paid.gross);
+        if (total <= -back.g) return false;
+        // Card fees aren't returned on a refund, so your share absorbs them.
+        const cents = -Math.ceil((paid.cents * total) / paid.gross) - back.c;
+        const gross = -total - back.g;
+        q("INSERT INTO fund (cents, kind, ref, gross, owner, user_id, created_at) VALUES (?,'refund',?,?,?,?,?)")
+          .run(cents, `refund:${invoiceId}:${total}`, gross, gross - cents, paid.user_id, now());
+        if (total === paid.gross) q("UPDATE users SET plus_until = 0 WHERE id = ?").run(paid.user_id);
+        return true;
+      });
+    },
+    addSponsor({ name, blurb, url, lat, lng, days, paidCents, ref }) {
+      return tx(() => {
+        if (!addIncome({ gross: paidCents, kind: "sponsor", ref: `sponsor:${ref}` })) throw new UserError(409, "That payment reference was already used.");
+        return Number(q("INSERT INTO sponsors (name, blurb, url, lat, lng, ends_at) VALUES (?,?,?,?,?,?)").run(name, blurb, url, lat, lng, now() + days * DAY).lastInsertRowid);
+      });
+    },
+    sponsorsNear: (p, radiusM) => q("SELECT id, name, blurb, url, lat, lng FROM sponsors WHERE ends_at > ?").all(now()).filter((s) => distanceM(s, p) <= radiusM).slice(0, 20),
     createUser(email, pass) {
       if (q("SELECT 1 FROM users WHERE email = ?").get(email)) throw new UserError(409, "That email already has an account.");
       return Number(q("INSERT INTO users (email, pass, created_at) VALUES (?,?,?)").run(email, pass, now()).lastInsertRowid);
@@ -184,8 +293,9 @@ export function createStore(cfg, now = Date.now) {
         }
         if (q("SELECT COUNT(*) c FROM reports WHERE user_id = ? AND created_at > ?").get(userId, now() - HOUR).c >= cfg.reportsPerHour)
           throw new UserError(429, "That's a lot of reports in an hour. Take a break and try later.");
-        const id = Number(q("INSERT INTO reports (user_id, type, lat, lng, ip, created_at, expires_at) VALUES (?,?,?,?,?,?,?)")
-          .run(userId, type, pos.lat, pos.lng, ip, now(), now() + cfg.types[type].ttlMin * MIN).lastInsertRowid);
+        const tip = offer(type, userId);
+        const id = Number(q("INSERT INTO reports (user_id, type, lat, lng, ip, created_at, expires_at, tip_cents, reserved) VALUES (?,?,?,?,?,?,?,?,?)")
+          .run(userId, type, pos.lat, pos.lng, ip, now(), now() + cfg.types[type].ttlMin * MIN, tip.cents, tip.reserve).lastInsertRowid);
         return { duplicate: false, report: shape(live(id), userId) };
       });
     },

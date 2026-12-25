@@ -8,10 +8,11 @@ import { sendPayout } from "../lib/payouts.js";
 const HERE = { lat: 40, lng: -83, accuracy: 10 };
 const north = (m) => ({ ...HERE, lat: 40 + m / 111_195 });
 
-function setup(env = {}) {
+function setup(env = {}, funded = 1_000_000) {
   let t = Date.UTC(2026, 0, 5, 1);
   const cfg = { ...loadConfig(env), dbPath: ":memory:" };
   const store = createStore(cfg, () => t);
+  if (funded) store.addIncome({ gross: funded, kind: "sponsor", ref: "seed" });
   const u = (n) => store.createUser(`${n}@x.test`, "x");
   return { cfg, store, u, tick: (ms) => (t += ms) };
 }
@@ -25,12 +26,12 @@ test("a report pays only after two independent confirmations, then clears the ho
   store.vote(a, report.id, true, HERE, "ip-a");
   assert.equal(total(store, r), 0);
   store.vote(b, report.id, true, HERE, "ip-b");
-  assert.deepEqual(store.balance(r), { available: 0, onHold: 10 });
-  assert.equal(total(store, a), 1);
+  assert.deepEqual(store.balance(r), { available: 0, onHold: 50 });
+  assert.equal(total(store, a), 5);
   store.vote(c, report.id, true, HERE, "ip-c");
-  assert.equal(total(store, r), 10, "never paid twice");
+  assert.equal(total(store, r), 50, "never paid twice");
   tick(25 * H);
-  assert.deepEqual(store.balance(r), { available: 10, onHold: 0 });
+  assert.deepEqual(store.balance(r), { available: 50, onHold: 0 });
 });
 
 test("own votes, repeat votes, distant votes and weak GPS are refused", () => {
@@ -63,7 +64,7 @@ test("the same friends can only help each other three times a week", () => {
     store.vote(a, report.id, true, p, "a");
     store.vote(b, report.id, true, p, "b");
   }
-  assert.equal(total(store, r), 15);
+  assert.equal(total(store, r), 75);
 });
 
 test("duplicates become confirmations; re-tapping your own does nothing", () => {
@@ -73,8 +74,8 @@ test("duplicates become confirmations; re-tapping your own does nothing", () => 
   assert.equal(store.report(r, "hazard", HERE, "r").duplicate, true);
   assert.equal(store.report(a, "hazard", north(50), "a").duplicate, true);
   store.report(b, "hazard", north(50), "b");
-  assert.equal(total(store, r), 10);
-  assert.equal(total(store, a), 1);
+  assert.equal(total(store, r), 50);
+  assert.equal(total(store, a), 5);
 });
 
 test("two 'gone' votes clear an unconfirmed report without pay", () => {
@@ -98,14 +99,14 @@ test("teleporting and report floods are refused", () => {
 });
 
 test("daily caps stop spending", () => {
-  const { store, u } = setup({ GLOBAL_DAILY_BUDGET_CENTS: "12" });
+  const { store, u } = setup({ GLOBAL_DAILY_BUDGET_CENTS: "60" });
   const [r, a, b] = ["r", "a", "b"].map(u);
   for (const type of ["police", "hazard"]) {
     const { report } = store.report(r, type, HERE, "r");
     store.vote(a, report.id, true, HERE, "a");
     store.vote(b, report.id, true, HERE, "b");
   }
-  assert.equal(total(store, r) + total(store, a) + total(store, b), 12);
+  assert.equal(total(store, r), 50, "only the first fits in the 60c budget");
 });
 
 test("police reports can be switched off", () => {
@@ -141,7 +142,7 @@ test("payout: balance is debited once and money is sent once", async () => {
   await sendPayout(stripe, store, cfg, p.id);
   await assert.rejects(sendPayout(stripe, store, cfg, p.id), /already paid/);
   assert.equal(stripe.made.length, 1);
-  assert.equal(stripe.made[0].amount, 10);
+  assert.equal(stripe.made[0].amount, 50);
 });
 
 test("payout: retry after a timeout finds the first transfer instead of paying again", async () => {
@@ -157,7 +158,7 @@ test("payout: rejecting returns the money exactly once", () => {
   const { store, r, p } = withPayout();
   assert.equal(store.refundPayout(p.id, "review", "rejected", ""), true);
   assert.equal(store.refundPayout(p.id, "review", "rejected", ""), false);
-  assert.equal(total(store, r), 10);
+  assert.equal(total(store, r), 50);
 });
 
 test("HTTP: sign up, report, onboarding, admin lock", async (t) => {
