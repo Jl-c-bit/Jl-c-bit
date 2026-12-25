@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>TarmacTip: get paid for road reports</title>
+<meta name="description" content="Report police, crashes and hazards. When other drivers confirm it, you get paid.">
+<meta name="theme-color" content="#1d2226">
+<link rel="icon" href="/icon.svg"><link rel="manifest" href="/manifest.webmanifest">
+<link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="/vendor/font/500.css"><link rel="stylesheet" href="/vendor/font/700.css">
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<div id="map" aria-label="Map of road reports"></div>
+
+<header>
+  <form id="search" role="search" hidden>
+    <input id="q" type="search" placeholder="Where to?" aria-label="Destination" autocomplete="off" enterkeyhint="search">
+    <ul id="results" hidden></ul>
+  </form>
+  <button id="wallet" class="chip">Sign in</button>
+</header>
+
+<section id="alert" role="status" hidden>
+  <span id="alert-sign"></span>
+  <div><strong id="alert-title"></strong><span id="alert-sub"></span></div>
+  <div id="alert-vote" class="row"><button data-there="1">Still there</button><button data-there="0">Gone</button></div>
+</section>
+
+<footer>
+  <section id="route" hidden>
+    <div><strong id="route-eta"></strong><span id="route-info"></span></div>
+    <button id="route-steps-btn">Steps</button><button id="route-end">End</button>
+    <ol id="route-steps" hidden></ol>
+  </section>
+  <div class="row bar">
+    <button id="locate" aria-label="Centre map on me"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 17-7-4-7 4z"/></svg></button>
+    <button id="report" class="primary">Report</button>
+  </div>
+</footer>
+
+<div id="toast" role="alert" hidden></div>
+
+<dialog id="report-dlg" aria-labelledby="report-h">
+  <div id="moving" hidden>
+    <h2>You're moving</h2>
+    <p>Only a passenger should report right now. Driving? Pull over somewhere safe first. No tip is worth a crash.</p>
+    <button id="passenger" class="primary wide">I'm a passenger</button>
+  </div>
+  <div id="picker">
+    <h2 id="report-h">What's here?</h2>
+    <div id="types"></div>
+    <p class="fine" id="report-note"></p>
+  </div>
+  <button class="wide" data-close>Cancel</button>
+</dialog>
+
+<dialog id="auth-dlg" aria-labelledby="auth-h">
+  <form id="auth">
+    <h2 id="auth-h">Create your account</h2>
+    <p>Anyone can see the map. You need an account to report and get paid.</p>
+    <label>Email<input name="email" type="email" autocomplete="email" required></label>
+    <label>Password<input name="password" type="password" minlength="10" autocomplete="new-password" required></label>
+    <label class="check" id="adult"><input name="adult" type="checkbox"> I'm 18 or over</label>
+    <p class="error" id="auth-err" role="alert"></p>
+    <button class="primary wide" id="auth-go">Create account</button>
+    <button type="button" class="link" id="auth-swap">I already have an account</button>
+  </form>
+  <button class="wide" data-close>Close</button>
+</dialog>
+
+<dialog id="wallet-dlg" aria-labelledby="wallet-h">
+  <h2 id="wallet-h">Your tips</h2>
+  <p class="money" id="w-avail"></p>
+  <p id="w-sub"></p>
+  <button class="primary wide" id="cashout"></button>
+  <p class="fine" id="w-note"></p>
+  <ul id="w-list"></ul>
+  <button class="link" id="logout">Sign out</button>
+  <button class="wide" data-close>Close</button>
+</dialog>
+<script src="/vendor/leaflet/leaflet.js"></script>
+<script type="module" src="/app.js"></script>
+</body>
+</html>
